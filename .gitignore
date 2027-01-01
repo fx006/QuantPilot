@@ -8,3 +8,10 @@ dist/
 data/source/
 data/*.parquet
 *.log
+
+# 本地产品文档、评审稿与设计预览
+/README.md
+/QuantPilot-*.md
+/docs/
+/评审/
+/output/pdf/
