@@ -1,0 +1,402 @@
+body {
+  min-width: 350px;
+}
+button svg,
+.tag svg {
+  vertical-align: middle;
+}
+svg.lucide {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.push {
+  margin-left: auto;
+}
+.heroInside {
+  padding: 21px 0 36px;
+}
+.heroart {
+  object-fit: fill;
+}
+.overview {
+  margin-top: -17px;
+  position: relative;
+}
+.overview .indexes {
+  margin-top: 0;
+  padding: 17px 0;
+}
+.heroTitle {
+  margin-bottom: 14px;
+}
+.ideas {
+  margin-top: 12px;
+}
+.verdict {
+  padding: 17px 23px;
+  border: 1px solid #dce7ff;
+  background: linear-gradient(105deg, #fff, #f7faff);
+}
+.decision {
+  font-size: 14px;
+  color: #384c6a;
+  margin-top: 8px;
+  line-height: 1.75;
+}
+.decision button,
+.thesisLinks button {
+  font-weight: 520;
+  color: #265bd9;
+}
+.thesisLinks {
+  margin-top: 10px;
+}
+.thesisLinks button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.decision button:hover,
+.thesisLinks button:hover {
+  text-decoration: underline;
+}
+.heatplot {
+  min-height: 280px;
+  flex: 1;
+}
+.gradient {
+  width: 102px;
+  height: 9px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    #149c7d,
+    #abdfcf,
+    #f5f6fa,
+    #ffb9b0,
+    #f65b59
+  );
+}
+.strength {
+  grid-template-columns: 1.12fr 1fr 1fr 0.54fr;
+  gap: 10px;
+  height: 41px;
+}
+.strength .nowrap {
+  font-size: 13px;
+  gap: 6px;
+}
+.querybox .tabs,
+.stockHeader .tabs {
+  padding: 0 22px;
+  gap: 34px;
+}
+.querybox .tabs button {
+  font-size: 15px;
+  min-height: 52px;
+}
+.querybox .pad {
+  padding: 17px 21px 19px;
+}
+.compactAsk {
+  height: 48px;
+  box-shadow: none;
+  border-color: #cfdbf4;
+  border-radius: 10px;
+}
+.compactAsk .btn {
+  height: 34px;
+  font-size: 13px;
+}
+.compactAsk input {
+  font-size: 15px;
+}
+.methodbox {
+  padding: 14px 16px;
+  background: #f4f7ff;
+  border-radius: 10px;
+}
+.methodbox .grow {
+  min-width: 230px;
+}
+.stockHeader .pad {
+  padding-bottom: 10px;
+}
+.scenario {
+  margin: 12px 0;
+  border-bottom: 1px solid var(--line2);
+  padding: 0 0 10px;
+}
+.scenario .note {
+  padding-left: 59px;
+}
+.stockList {
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+.loading,
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+}
+.empty {
+  min-height: 180px;
+  padding: 28px;
+  color: var(--sub);
+  line-height: 1.8;
+}
+.loading {
+  height: 100vh;
+  gap: 18px;
+}
+.modal .choice {
+  color: var(--ink);
+}
+.card select,
+select,
+input[type="number"] {
+  border-radius: 7px;
+  padding: 6px 9px;
+  border: 1px solid #d4dfed;
+  background: #fff;
+  font-size: 13px;
+}
+input[type="number"] {
+  width: 90px;
+}
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  accent-color: #275def;
+  cursor: pointer;
+  margin: 0;
+}
+.results td,
+.results th {
+  font-size: 13px;
+}
+.results td {
+  height: 54px;
+}
+.results th {
+  font-size: 12px;
+}
+.results th button {
+  font-weight: 500;
+}
+.cardhead .link,
+.toolbar .link,
+.tray .link,
+.watchrow .link {
+  text-align: right;
+}
+.strength .rank {
+  display: inline-block;
+}
+.stockQuick {
+  font-size: 13px;
+}
+.strength .scoreline {
+  min-width: 18px;
+}
+.tag {
+  line-height: 1.5;
+}
+.card .btn,
+.card .link,
+.insight button {
+  white-space: nowrap;
+}
+.modal input[type="text"] {
+  background: white;
+}
+.sides .card {
+  min-width: 0;
+}
+.heroart {
+  pointer-events: none;
+}
+.querybox .seg button {
+  height: 23px;
+  font-size: 12px;
+}
+.overview > .grid.sides:first-of-type {
+  margin-top: 0;
+}
+.mt16.link {
+  justify-content: flex-start;
+}
+.brand img {
+  display: block;
+}
+.num {
+  font-weight: 550;
+}
+.saved b {
+  overflow-wrap: anywhere;
+}
+.modal .choice .grow {
+  min-width: 0;
+}
+.strength .nowrap {
+  overflow: hidden;
+}
+.nav a,
+.brand {
+  flex-shrink: 0;
+}
+@media (min-width: 1300px) {
+  .overview .card.pad {
+    padding: 17px 20px;
+  }
+  .overview .cardhead {
+    margin-bottom: 11px;
+  }
+}
+@media (max-height: 910px) and (min-width: 1200px) {
+  .heroInside {
+    padding-top: 16px;
+    padding-bottom: 30px;
+  }
+  .heroTitle {
+    margin-bottom: 10px;
+  }
+  .hero .bigask {
+    height: 51px;
+  }
+  .overview {
+    gap: 14px;
+  }
+  .overview .verdict {
+    padding: 14px 21px;
+  }
+  .strength {
+    height: 38px;
+  }
+  .overview .indexes {
+    padding: 14px 0;
+  }
+  .heatplot {
+    min-height: 265px;
+  }
+  .overview .heatcaption {
+    margin-top: 11px;
+  }
+}
+@media (max-width: 1280px) {
+  .strength {
+    gap: 5px;
+  }
+  .strength .nowrap {
+    font-size: 12px;
+  }
+  .date {
+    gap: 5px;
+  }
+  .results td,
+  .results th {
+    padding: 0 7px;
+  }
+  .thesisLinks .push {
+    margin-left: 0;
+  }
+  .stockHeader .btn {
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .headtools {
+    gap: 12px;
+  }
+  .methodbox .row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  .heroart {
+    object-fit: cover;
+  }
+  .querybox .tabs,
+  .stockHeader .tabs {
+    padding: 0 12px;
+    gap: 18px;
+  }
+  .querybox .tabs button {
+    font-size: 13px;
+  }
+  .querybox .pad,
+  .verdict {
+    padding: 14px;
+  }
+  .thesisLinks {
+    gap: 8px;
+  }
+  .thesisLinks button {
+    font-size: 12px;
+  }
+  .heatplot {
+    min-height: 325px;
+  }
+  .decision {
+    font-size: 13px;
+  }
+  .compactAsk {
+    gap: 5px;
+  }
+  .nav {
+    overflow: auto;
+  }
+  .stockHeader .tabs {
+    gap: 14px;
+  }
+  .results th:first-child,
+  .results td:first-child {
+    padding-left: 10px;
+  }
+  .stockHeader .split .row {
+    flex-wrap: wrap;
+  }
+  .tray {
+    gap: 8px;
+  }
+  .tray .btn {
+    padding: 0 8px;
+  }
+  .overview .index .split {
+    flex-wrap: nowrap;
+  }
+  .overview .index .regular {
+    gap: 4px;
+  }
+  .overview .strength {
+    grid-template-columns: 1.1fr 1fr 0.85fr 0.45fr;
+  }
+  .footer {
+    white-space: normal;
+  }
+  .compactAsk .btn {
+    padding: 0 10px;
+  }
+  .heroTitle {
+    gap: 5px;
+  }
+  .heroTitle .dot {
+    display: none;
+  }
+  .date {
+    gap: 3px;
+  }
+  .verdict .split .divider {
+    display: none;
+  }
+  .verdict .split b {
+    font-size: 14px;
+  }
+  .verdict .row {
+    flex-wrap: wrap;
+  }
+}
