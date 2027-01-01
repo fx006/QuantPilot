@@ -4,3 +4,4 @@ numpy==2.4.6
 pandas==3.1.2
 duckdb==2.0.1
 baostock==0.9.4
+httpx==0.29.0

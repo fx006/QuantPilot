@@ -4,6 +4,8 @@ import { Bell, Search, Database, Check, ChevronRight } from "lucide-react";
 import { Day, fresh, summary, signed, fmt, sec } from "./research";
 import {
   useWork,
+  Dates,
+  windowFor,
   nav,
   Props,
   getDay,
@@ -76,16 +78,32 @@ function Panels({ w }: Props) {
     w.onDate(date);
     w.close();
   };
+  const latest = w.dates.recent.at(-1);
+  const sync = w.dates.update;
   const setChoices = (
     <div className="col gap10">
       <Choice
-        title="真实历史行情 · 沪深 A 股"
+        title="盘后行情 · 沪深 A 股"
+        desc={
+          latest
+            ? "最近收盘 " +
+              latest +
+              " · 已开放 " +
+              w.dates.recent.length +
+              " 个交易日"
+            : "尚未导入，点击开始同步"
+        }
+        current={w.source === "recent"}
+        click={() => (latest ? dateChoice(latest) : w.refresh())}
+      />
+      <Choice
+        title="历史回放 · 2025 年 12 月"
         desc={
           w.dates.history.length
             ? "BaoStock · 2025.12.11 至 12.19 · 7 个交易日"
             : "数据窗口尚在准备"
         }
-        current={!w.demo}
+        current={w.source === "history"}
         click={() =>
           w.dates.history.length
             ? dateChoice(w.dates.history[1])
@@ -106,6 +124,21 @@ function Panels({ w }: Props) {
     </Modal>
   );
   switch (kind) {
+    case "chooseCompany":
+      return modal(
+        "选择这次要研究的公司",
+        <div className="col gap10">
+          <p className="muted f13 mb16">{w.candidates?.text}</p>
+          {w.candidates?.stocks.map((c) => (
+            <Choice
+              key={c.code}
+              title={c.name}
+              desc={c.code + " · " + signed(c.r1)}
+              click={() => w.study(c.code, w.candidates!.text)}
+            />
+          ))}
+        </div>,
+      );
     case "search":
       return modal("搜索公司或研究问题", <SearchBox w={w} />);
     case "date":
@@ -113,17 +146,22 @@ function Panels({ w }: Props) {
         "切换研究日",
         <>
           <div className="col gap10">
-            {w.options.map((date) => (
-              <button
-                key={date}
-                className={"choice " + (date === d.date ? "current" : "")}
-                onClick={() => dateChoice(date)}
-              >
-                {date}
-                <span className="grow muted">收盘</span>
-                {date === d.date && <Check size={16} />}
-              </button>
-            ))}
+            {w.options
+              .slice()
+              .reverse()
+              .map((date) => (
+                <button
+                  key={date}
+                  className={"choice " + (date === d.date ? "current" : "")}
+                  onClick={() => dateChoice(date)}
+                >
+                  {date}
+                  <span className="grow muted">
+                    {date === latest ? "最近收盘" : "收盘"}
+                  </span>
+                  {date === d.date && <Check size={16} />}
+                </button>
+              ))}
           </div>
           <button className="link mt16" onClick={() => open("sources")}>
             切换数据集
@@ -132,8 +170,32 @@ function Panels({ w }: Props) {
       );
     case "sources":
       return modal(
-        "数据来源与回放",
+        "行情更新与数据来源",
         <>
+          <div className="paper split mb16 wrap">
+            <div className="grow">
+              <b>
+                {sync.running
+                  ? "正在更新"
+                  : sync.auto
+                    ? "盘后自动更新"
+                    : "手动更新"}
+              </b>
+              <div className="note">
+                {sync.message ||
+                  (sync.auto
+                    ? "本地服务运行时，每日 18:30 检查，启动后补查。"
+                    : "自动更新已关闭")}
+              </div>
+            </div>
+            <button
+              className="btn primary"
+              onClick={w.refresh}
+              disabled={sync.running}
+            >
+              {sync.running ? "更新中" : "检查更新"}
+            </button>
+          </div>
           {setChoices}
           <div className="rule" />
           <p>
@@ -153,7 +215,7 @@ function Panels({ w }: Props) {
             家、覆盖不低于 90%。红格跑赢，绿格跑输。
           </p>
           <p className="note mt16">
-            真实行情为盘后历史回放。可比价格以研究日为锚，指数小图展示近期日收盘。证券停牌不计当日广度。历史日线不含公告或年报全文。
+            盘后行情与历史回放分别使用连续交易日，不跨缺口拼接。可比价格以研究日为锚，指数小图展示近期日收盘。证券停牌不计当日广度。财务摘要和公司公告来自东方财富数据中心，仅使用截至研究日可见的记录。
           </p>
           <a
             className="row mt16"
@@ -224,7 +286,7 @@ function Panels({ w }: Props) {
         "当前数据缺少所需资料",
         <>
           <p className="mb16">
-            真实日线没有原文事件和连续年报，切换到评审示例可体验这一方法。
+            该方法需要对应的结构化资料。真实公司公告可在个股页查看，事件阶段全市场筛选暂限评审示例。
           </p>
           {setChoices}
         </>,
@@ -402,12 +464,15 @@ function Dashboard({
   d,
   dates,
   onDate,
+  refresh,
 }: {
   d: Day;
-  dates: { demo: string[]; history: string[] };
+  dates: Dates;
+  refresh: () => void;
   onDate: (v: string) => void;
 }) {
-  const w = useWork(d, dates, onDate);
+  const w = useWork(d, dates, onDate, refresh);
+  const latest = dates.recent.at(-1);
   const Page =
     (
       {
@@ -446,7 +511,13 @@ function Dashboard({
           <div className="row headtools">
             <button className="demo row gap6" onClick={() => w.open("sources")}>
               <Database size={14} />
-              {w.demo ? "示意数据" : "历史行情"}
+              {w.demo
+                ? "示意数据"
+                : w.source === "recent"
+                  ? dates.update.running
+                    ? "更新中"
+                    : "盘后行情"
+                  : "历史行情"}
             </button>
             <div className="row gap12">
               <button
@@ -471,13 +542,22 @@ function Dashboard({
           </div>
         </div>
       </header>
+      {w.source === "recent" && latest && latest !== d.date && (
+        <div className="content updateHint">
+          <button onClick={() => w.onDate(latest)}>
+            最新收盘 {latest}　·　切到最新 <ChevronRight size={13} />
+          </button>
+        </div>
+      )}
       <Page w={w} />
       <footer className="foot content">
         <span>
           QuantPilot　·　
           {w.demo
             ? "虚构公司与模拟数据，仅供体验"
-            : "BaoStock 历史回放　 /　" +
+            : (w.source === "recent"
+                ? "BaoStock 盘后行情　 /　"
+                : "BaoStock 历史回放　 /　") +
               d.date +
               "　 /　沪深普通 A 股　 /　证监会行业分类"}{" "}
         </span>
@@ -495,24 +575,41 @@ function Dashboard({
   );
 }
 function App() {
-  const [dates, setDates] = useState<{ history: string[]; demo: string[] }>();
+  const [dates, setDates] = useState<Dates>();
   const [d, setDay] = useState<Day>(),
     [error, setError] = useState(false),
     [date, select] = useState("");
+  async function calendar(manual = false) {
+    const response = await fetch(manual ? "/api/update" : "/api/dates", {
+      method: manual ? "POST" : "GET",
+    });
+    if (!response.ok) throw new Error("交易日历读取失败");
+    const ds: Dates = await response.json();
+    setDates(ds);
+    setError(false);
+    setDateIfNeeded(ds);
+  }
+  function setDateIfNeeded(ds: Dates) {
+    const p = new URLSearchParams(location.search).get("date");
+    select(
+      (day) =>
+        day ||
+        (p && [...ds.recent, ...ds.demo, ...ds.history].includes(p)
+          ? p
+          : ds.recent.at(-1) || ds.history[1] || ds.demo[1]),
+    );
+  }
   useEffect(() => {
-    fetch("/api/dates")
-      .then((r) => r.json())
-      .then((ds) => {
-        setDates(ds);
-        const p = new URLSearchParams(location.search).get("date");
-        select(
-          p && [...ds.demo, ...ds.history].includes(p)
-            ? p
-            : ds.history[1] || ds.demo[1],
-        );
-      })
-      .catch(() => setError(true));
+    calendar().catch(() => setError(true));
   }, []);
+  useEffect(() => {
+    if (!dates) return;
+    const poll = setInterval(
+      () => calendar().catch(() => {}),
+      dates.update.running ? 2000 : 60000,
+    );
+    return () => clearInterval(poll);
+  }, [dates?.update.running]);
   useEffect(() => {
     let live = true;
     if (date)
@@ -520,7 +617,9 @@ function App() {
         .then((v) => {
           if (live) {
             setDay(v);
-            history.replaceState(null, "", "?date=" + date + location.hash);
+            const link = new URL(location.href);
+            link.searchParams.set("date", date);
+            history.replaceState(null, "", link);
           }
         })
         .catch(() => setError(true));
@@ -537,7 +636,20 @@ function App() {
     );
   return d && dates ? (
     <>
-      <Dashboard key={d.source} d={d} dates={dates} onDate={select} />
+      <Dashboard
+        key={windowFor(d.date, dates)}
+        d={d}
+        dates={dates}
+        onDate={select}
+        refresh={() =>
+          calendar(true).catch(() =>
+            setDates({
+              ...dates,
+              update: { ...dates.update, message: "暂时无法连接本机更新服务" },
+            }),
+          )
+        }
+      />
       {date !== d.date && (
         <div id="toast" className="show">
           读取 {date} 行情…

@@ -18,6 +18,15 @@ export type Security = {
   downDays?: number;
   factor?: number;
   sector: string | null;
+  board: string;
+  r30: Num;
+  amp5: Num;
+  amp10: Num;
+  amp20: Num;
+  amp30: Num;
+  excess5: Num;
+  excess10: Num;
+  excess30: Num;
   close: number;
   r1: Num;
   r3: Num;
@@ -55,8 +64,13 @@ export type Security = {
   volume: number;
   panic: boolean;
   event?: string;
-  revenueRank?: number;
-  positive?: boolean;
+  revenueRank?: Num;
+  revenue?: Num;
+  revenueCount?: Num;
+  cashRatio?: Num;
+  annualCash?: Num;
+  profitGrowth?: Num;
+  positive?: boolean | null;
 };
 export type Sector = {
   id: string;
@@ -80,6 +94,12 @@ export type Sector = {
   activity: Num;
 };
 export type Day = {
+  finance?: {
+    period: string;
+    previous: string;
+    years: number[];
+    coverage: number;
+  } | null;
   source: string;
   date: string;
   previous: string;
@@ -125,6 +145,16 @@ export const methods = {
 };
 export type Method = keyof typeof methods;
 export type Key =
+  | "board"
+  | "r3"
+  | "r30"
+  | "amp5"
+  | "amp10"
+  | "amp20"
+  | "amp30"
+  | "excess5"
+  | "excess10"
+  | "excess30"
   | "wins"
   | "leader"
   | "income"
@@ -157,6 +187,7 @@ export type Query = {
   industry: string;
   local: boolean;
   subset: string[] | null;
+  subsetSource?: "picked" | "result";
 };
 export const fields: Record<
   Key,
@@ -168,6 +199,16 @@ export const fields: Record<
   pull: ["技术", "缩量回踩 · 量", "%", 70, "≤"],
   volRatio: ["技术", "量 / 前 5 日中位", "%", 70, "≤"],
   stage: ["技术", "走势阶段", "", "上行回调", "="],
+  board: ["行情", "上市板块", "", "主板", "="],
+  r3: ["行情", "3 日涨幅", "%", 0, ">"],
+  r30: ["行情", "30 日涨幅", "%", 10, "≥"],
+  amp5: ["行情", "5 日振幅", "%", 5, "<"],
+  amp10: ["行情", "10 日振幅", "%", 8, "<"],
+  amp20: ["行情", "20 日振幅", "%", 10, "<"],
+  amp30: ["行情", "30 日振幅", "%", 12, "<"],
+  excess5: ["行业", "5 日行业超额", "pp", 0, ">"],
+  excess10: ["行业", "10 日行业超额", "pp", 0, ">"],
+  excess30: ["行业", "30 日行业超额", "pp", 0, ">"],
   r1: ["行情", "今日涨跌", "%", 0, ">"],
   r5: ["行情", "5 日涨幅", "%", 5, "≥"],
   r10: ["行情", "10 日涨幅", "%", 5, "≥"],
@@ -267,6 +308,11 @@ export function hit(s: Security, r: Clause, demo: boolean): Truth {
   }
   if (r.key === "leader" && s.leaderCount != null && s.leaderRank != null)
     return s.leaderRank <= Math.ceil((s.leaderCount * Number(r.value)) / 100);
+  if (r.key === "income" && s.revenueCount != null && s.revenueRank != null)
+    return (
+      Math.round((s.revenueRank * s.revenueCount) / 100) <=
+      Math.ceil((s.revenueCount * Number(r.value)) / 100)
+    );
   if (r.key === "pe" && Number(v) <= 0) return null;
   return r.op === "≥"
     ? v >= r.value
@@ -388,136 +434,312 @@ export function explain(s: Security, q: Query, demo: boolean) {
     })),
   ];
 }
+// 名称和代码先于上下文。按文本位置取最长匹配，避免简称覆盖全名。
+export function namedCompanies(text: string, stocks: Security[]) {
+  const value = text.normalize("NFKC").toLowerCase().replace(/\s/g, "");
+  const found: { at: number; end: number; s: Security }[] = [];
+  for (const s of stocks) {
+    const name = s.name.toLowerCase().replace(/\s/g, "");
+    const code = codeText(s.code).toLowerCase();
+    const at = value.indexOf(name);
+    if (name && at >= 0) found.push({ at, end: at + name.length, s });
+    const pos = value.indexOf(code);
+    if (
+      pos >= 0 &&
+      !/\d/.test(value[pos - 1] || "") &&
+      !/\d/.test(value[pos + code.length] || "")
+    ) {
+      const market = s.code.slice(0, 2);
+      const prefix = value.slice(0, pos).match(/(sh|sz)\.?$/i)?.[1];
+      if (!prefix || prefix === market)
+        found.push({ at: pos, end: pos + code.length, s });
+    }
+  }
+  const unique = new Set<Security>();
+  let end = 0;
+  for (const m of found.sort((a, b) => a.at - b.at || b.end - a.end)) {
+    if (m.at >= end) {
+      unique.add(m.s);
+      end = m.end;
+    }
+  }
+  return [...unique];
+}
+
+const operators: Record<string, Clause["op"]> = {
+  大于: ">",
+  高于: ">",
+  超过: ">",
+  多于: ">",
+  ">": ">",
+  "≥": "≥",
+  ">=": "≥",
+  不低于: "≥",
+  不小于: "≥",
+  至少: "≥",
+  大于等于: "≥",
+  不少于: "≥",
+  小于: "<",
+  低于: "<",
+  少于: "<",
+  "<": "<",
+  "≤": "≤",
+  "<=": "≤",
+  不超过: "≤",
+  至多: "≤",
+  不高于: "≤",
+  不大于: "≤",
+  小于等于: "≤",
+  等于: "=",
+  "=": "=",
+};
+const opPattern = Object.keys(operators)
+  .sort((a, b) => b.length - a.length)
+  .join("|");
+const metricPattern = new RegExp(
+  "(市盈率(?:TTM)?|PE(?:TTM)?|市净率|PB|成交额|量比|成交量比)(" +
+    opPattern +
+    ")(-?\\d+(?:\\.\\d+)?)(亿元|亿|万元|万|元|倍|%)?",
+  "gi",
+);
+const periodPattern = new RegExp(
+  "(?:近|最近|过去)?(\\d+)?(?:个?交易日|日|天)?(涨跌幅|涨幅|涨跌|振幅|行业超额)(" +
+    opPattern +
+    ")(-?\\d+(?:\\.\\d+)?)(个百分点|pp|%)?",
+  "gi",
+);
+
+/** 只消费完整匹配的表达式。未知片段交给用户选择是否略过。 */
+export function parseQuestion(
+  text: string,
+  d: Day,
+  base: Query,
+  checked: string[],
+  all: string[],
+) {
+  const normalized = text.normalize("NFKC").replace(/\s+/g, "");
+  const full = /全部范围|全市场|沪深全部|重新筛选|重新查询/.test(normalized);
+  const follow =
+    !full &&
+    (base.subset !== null ||
+      /其中|这些|勾选|已选|在此基础上|继续筛|再加|再筛|再看|改为|改成|调到|重排|重新排名|放宽|收紧|换成|改到|换到|全行业/.test(
+        normalized,
+      ));
+  const q: Query = follow
+    ? { ...base, methods: [...base.methods], rules: [...base.rules], text }
+    : { ...fresh(simulated(d)), text, rules: [] };
+  let rest = normalized,
+    found = full;
+  const ignored: string[] = [];
+  const reject = (part: string) => {
+    ignored.push(part);
+    return " ";
+  };
+  const add = (key: Key, value?: number | string, op?: Clause["op"]) => {
+    if (follow) q.rules = q.rules.filter((r) => r.key !== key);
+    q.rules.push(clause(key, value, op));
+    found = true;
+  };
+  if (/或者|或是|或/.test(normalized)) q.logic = "or";
+  if (/并集|或/.test(normalized)) q.union = true;
+  if (/交集/.test(normalized)) q.union = false;
+  if (/勾选|已选/.test(normalized)) {
+    q.subset = checked;
+    q.subsetSource = "picked";
+  } else if (/其中|这些/.test(normalized) && !q.subset) {
+    q.subset = all;
+    q.subsetSource = "result";
+  }
+  if (/全行业/.test(normalized)) {
+    q.subset = null;
+    found = true;
+  }
+  rest = rest.replace(
+    /全部范围|全市场|沪深全部|重新筛选|重新查询|沪深A股|沪深(?=主板)|全行业/g,
+    " ",
+  );
+  const sector =
+    d.sectors
+      .filter((s) => s.name && (rest.includes(s.name) || rest.includes(s.full)))
+      .sort((a, b) => b.name.length - a.name.length)[0] ??
+    (rest.includes("电子")
+      ? d.sectors.find((s) => s.name.includes("电子"))
+      : undefined);
+  if (sector) {
+    q.industry = sector.id;
+    found = true;
+    rest = rest.replace(
+      rest.includes(sector.full)
+        ? sector.full
+        : rest.includes(sector.name)
+          ? sector.name
+          : "电子",
+      " ",
+    );
+  }
+  if (/重排|重新排名/.test(rest) && q.industry) {
+    q.local = true;
+    found = true;
+    rest = rest.replace(/重排|重新排名/g, " ");
+  }
+  rest = rest.replace(/主板|创业板|科创板/g, (m) => {
+    add("board", m);
+    return " ";
+  });
+  rest = rest.replace(
+    /非\*?ST|排除\*?ST|剔除\*?ST|去掉\*?ST|不含\*?ST|ST/gi,
+    (m) => {
+      add("st", m.toUpperCase() === "ST" ? "是" : "否");
+      return " ";
+    },
+  );
+  const interval = (
+    m: string,
+    n: string,
+    metric: string,
+    op: string,
+    num: string,
+  ) => {
+    const k = Number(
+      n || (metric === "行业超额" ? 20 : metric === "振幅" ? 5 : 1),
+    );
+    const key = (
+      metric === "振幅"
+        ? "amp" + k
+        : metric === "行业超额"
+          ? k === 20
+            ? "excess"
+            : "excess" + k
+          : "r" + k
+    ) as Key;
+    if (!Object.hasOwn(fields, key)) return reject(m);
+    add(key, Number(num), operators[op]);
+    return " ";
+  };
+  rest = rest.replace(periodPattern, interval);
+  rest = rest.replace(
+    /(?:最近|近|过去)?(\d+)?(?:个?交易日|日|天)?(跑赢|跑输)(?:所属)?(?:同行|同业|行业|板块)/g,
+    (m, n, dir) => interval(m, n, "行业超额", dir === "跑赢" ? ">" : "<", "0"),
+  );
+  rest = rest.replace(
+    metricPattern,
+    (m, label: string, op: string, n: string, unit: string) => {
+      const key: Key = /市盈率|PE/i.test(label)
+        ? "pe"
+        : /市净率|PB/i.test(label)
+          ? "pb"
+          : label === "成交额"
+            ? "amount"
+            : "volRatio";
+      const scale =
+        key === "amount"
+          ? /万元?/.test(unit)
+            ? 1e-4
+            : unit === "元"
+              ? 1e-8
+              : 1
+          : key === "volRatio" && unit !== "%"
+            ? 100
+            : 1;
+      add(key, Number(n) * scale, operators[op]);
+      return " ";
+    },
+  );
+  rest = rest.replace(/低估值|估值便宜|便宜|估值筛选/g, () => {
+    add("pe");
+    return " ";
+  });
+  rest = rest.replace(
+    /(?:最近|近)?(?:(\d+)日)?(?:持续走强|持续领先)|(?:行业)?(?:近)?(?:(\d+)日)?(?:至少)?(\d+)(?:天|日)跑赢市场|行业跑赢(?:市场)?(\d+)天/g,
+    (m, n, k, count, win) => {
+      if ((n || k) && Number(n || k) !== 5) return reject(m);
+      add("wins", Number(win || count || 3));
+      return " ";
+    },
+  );
+  rest = rest.replace(
+    /(?:经营规模|业务规模|营业收入|营收|价格)?(?:龙头|领先股|领先)(?:前(\d+(?:\.\d+)?)%)?|(?:昨日)?(?:5日)?(?:涨幅)?(?:同行|行业)前(\d+(?:\.\d+)?)%/g,
+    (m, n, k) => {
+      const income = /经营规模|业务规模|营业收入|营收/.test(m);
+      if (income && !simulated(d) && !d.finance) return reject(m);
+      q.rules = q.rules.filter((r) => r.key !== "leader" && r.key !== "income");
+      add(income ? "income" : "leader", Number(n || k || 10));
+      return " ";
+    },
+  );
+  rest = rest.replace(/缩量(?:回调|回踩)|回踩|缩量/g, (m) => {
+    add(m === "缩量" ? "volRatio" : "pull");
+    return " ";
+  });
+  rest = rest.replace(
+    /(?:量能|量比|成交量|上限)?(?:调至|调到|改到|改成|改为|收紧到?|放宽到?)(\d+(?:\.\d+)?)%/g,
+    (_, n) => {
+      add(
+        q.rules.some((r) => r.key === "pull") ? "pull" : "volRatio",
+        Number(n),
+      );
+      return " ";
+    },
+  );
+  rest = rest.replace(
+    /(四因子趋势榜?|四因子|趋势榜|趋势(?=前)|纯动量榜?|动量榜|动量(?=前)|恐慌回升)(?:前(\d+|十|五|三)(?:名|只)?)?/g,
+    (m, name, n) => {
+      const k = n
+        ? Number(({ 十: 10, 五: 5, 三: 3 } as Record<string, number>)[n] || n)
+        : undefined;
+      if (k !== undefined && k <= 0) return reject(m);
+      if (k) q.k = k;
+      q.methods.push(
+        name.includes("动量")
+          ? "momentum"
+          : name === "恐慌回升"
+            ? "panic"
+            : "trend",
+      );
+      found = true;
+      return " ";
+    },
+  );
+  rest = rest.replace(
+    /(?:连续(?:3|三)(?:个完整年度|年))?(?:经营)?现金流(?:为正)?|经营质量|直接事件|事件|签约|中标|交付|收入确认/g,
+    (m) => {
+      if (!simulated(d) && (!d.finance || !/现金流|经营质量/.test(m)))
+        return reject(m);
+      if (/现金流|经营质量/.test(m)) add("positive");
+      else add("event", m.includes("事件") ? "全部" : m);
+      return " ";
+    },
+  );
+  for (const stage of stageList) {
+    if (rest.includes(stage)) {
+      add("stage", stage);
+      rest = rest.replace(stage, " ");
+    }
+  }
+  q.methods = [...new Set(q.methods)];
+  const left = rest
+    .replace(
+      /在此基础上|重新查找|帮我|筛选出?|继续筛|再筛|查询|找出|找一下|哪些|公司|股票|只看|其中|这些|已选|勾选|最近|今天|今日|行业里|行业内|行业中|行业|名单|的|里面|中|同时|并且|以及|或者|取交集|取并集|并集|交集|再加|再看|再|和|与|且|或|按|在|里|有|是|换成|换到|对比|有何不同|[，。、,;；？?！!：:\s+]/g,
+      " ",
+    )
+    .split(/\s+/)
+    .filter(Boolean);
+  return {
+    query: found ? q : null,
+    ignored: [...new Set([...ignored, ...left])],
+  };
+}
+
 export function toQuery(
   text: string,
   d: Day,
   base: Query,
   checked: string[],
   all: string[],
-): Query | null {
-  const append =
-    /其中|这些|勾选|已选|再加|再看|只看|改为|改成|重排|放宽|收紧|换成|改到|换到/.test(
-      text,
-    );
-  const q: Query = {
-    ...base,
-    text,
-    methods: append ? [...base.methods] : [],
-    rules: append ? [...base.rules] : [],
-    logic: append ? base.logic : /或者|或是|或/.test(text) ? "or" : "and",
-    union: /并集|或/.test(text),
-  };
-  const group =
-    d.sectors
-      .filter((s) => text.includes(s.name) || text.includes(s.full))
-      .sort((a, b) => b.name.length - a.name.length)[0] ??
-    (text.includes("电子")
-      ? d.sectors.find((s) => s.name.includes("电子"))
-      : undefined);
-  if (group) q.industry = group.id;
-  if (/全市场|沪深全部/.test(text)) {
-    q.industry = "";
-    q.local = false;
-    q.subset = null;
-  }
-  if (/重排|重新排名/.test(text) && q.industry) q.local = true;
-  if (/勾选|已选/.test(text)) q.subset = checked;
-  else if (/其中|这些/.test(text)) q.subset = all;
-  if (/全行业/.test(text)) q.subset = null;
-  const add = (k: Key, v?: number, op?: Clause["op"]) => {
-    q.rules = q.rules.filter((r) => r.key !== k);
-    q.rules.push(clause(k, v, op));
-  };
-  let found = !!group || /全行业|重排|全市场/.test(text);
-  if (/持续走强|持续领先|行业.{0,8}跑赢/.test(text)) {
-    add(
-      "wins",
-      Number(
-        text
-          .match(/(\d)\s*[天日]跑赢|跑赢.{0,4}(\d)\s*[天日]/)
-          ?.slice(1)
-          .find(Boolean) ?? 3,
-      ),
-    );
-    found = true;
-  }
-  if (/龙头|领先股|同行前|价格领先/.test(text)) {
-    q.rules = q.rules.filter((r) => r.key !== "leader" && r.key !== "income");
-    add(
-      /经营规模|营收|营业收入/.test(text) ? "income" : "leader",
-      Number(text.match(/前\s*(\d+)%/)?.[1] || 10),
-    );
-    found = true;
-  }
-  if (
-    /缩量|回踩|量能|量比/.test(text) ||
-    (/(?:改到|收紧|调到|改为)\s*\d+%/.test(text) &&
-      q.rules.some((r) => r.key === "pull"))
-  ) {
-    add(
-      /回调|回踩/.test(text) || q.rules.some((r) => r.key === "pull")
-        ? "pull"
-        : "volRatio",
-      Number(
-        text.match(
-          /(?:成交量|量能|量比|调至|调到|改到|改成|改为|收紧|回踩)[^%]{0,8}?(\d+)%/,
-        )?.[1] ?? 70,
-      ),
-    );
-    found = true;
-  }
-  if (/四因子|趋势榜|趋势前/.test(text)) {
-    q.methods.push("trend");
-    found = true;
-  }
-  if (/纯动量|动量榜/.test(text)) {
-    q.methods.push("momentum");
-    found = true;
-  }
-  if (/现金流/.test(text)) {
-    add("positive");
-    found = true;
-  }
-  if (/事件|签约|中标/.test(text)) {
-    q.rules.push(clause("event", text.match(/签约|中标/)?.[0]));
-    found = true;
-  }
-  if (/非\s*ST/i.test(text)) {
-    add("st");
-    found = true;
-  }
-  if (/估值|市盈率|便宜/.test(text)) {
-    add("pe", Number(text.match(/市盈率\D*(\d+)/)?.[1] ?? 30));
-    found = true;
-  }
-  if (/跑赢同行|跑赢行业/.test(text)) {
-    add("excess");
-    found = true;
-  }
-  if (/恐慌回升/.test(text)) {
-    q.methods.push("panic");
-    found = true;
-  }
-  const ret = text.match(
-    /(5|10|20)?\s*日?涨幅\s*(大于|低于|超过|≥|≤|>|<)\s*(-?\d+(?:\.\d+)?)/,
-  );
-  if (ret) {
-    add(
-      ("r" + (ret[1] || 1)) as Key,
-      Number(ret[3]),
-      /低于|</.test(ret[2])
-        ? "<"
-        : ret[2] === "≤"
-          ? "≤"
-          : ret[2] === "≥"
-            ? "≥"
-            : ">",
-    );
-    found = true;
-  }
-  q.methods = [...new Set(q.methods)];
-  return found ? q : null;
+) {
+  return parseQuestion(text, d, base, checked, all).query;
 }
+
 export function summary(q: Query) {
   return (
     [
@@ -540,5 +762,70 @@ export function difference(before: Security[], after: Security[]) {
     added: after.filter((s) => !a.has(s.code)),
     removed: before.filter((s) => !b.has(s.code)),
     kept: after.filter((s) => a.has(s.code)),
+  };
+}
+
+/** 后续收盘折回研究日的价格单位，固定名单与观察线共用。示例未发生除权。 */
+export function sinceResearch(
+  start: Security,
+  current: Pick<Security, "factor" | "close" | "r1">,
+) {
+  if (current.r1 == null) return null;
+  let multiple: number;
+  if (start.factor != null && current.factor != null)
+    multiple = current.factor / start.factor;
+  else if (start.factor == null && current.factor == null)
+    multiple = current.close / start.close;
+  else return null;
+  return { close: start.close * multiple, change: (multiple - 1) * 100 };
+}
+
+export function observeLine(
+  start: Security,
+  current: Pick<Security, "factor" | "close" | "r1">,
+  watch: { low: number; high: number },
+) {
+  const relative = sinceResearch(start, current);
+  if (!relative) return null;
+  const { close, change } = relative;
+  const above = close > watch.high,
+    broken = close <= watch.low;
+  const highName = start.stage === "上行回调" ? "原 MA5" : "前高";
+  const lowName = start.stage === "上行回调" ? "原 MA20" : "前低";
+  const line = broken ? watch.low : watch.high;
+  const margin = close - line;
+  const distance =
+    Math.abs(margin) < 1e-8
+      ? "等于" + (broken ? lowName : highName)
+      : (margin > 0 ? "高于" : "低于") +
+        (broken ? lowName : highName) +
+        " " +
+        fmt(Math.abs(margin)) +
+        " 元";
+  let label = broken ? "失守下沿" : above ? "突破上沿" : "区间内";
+  if (start.stage === "上行回调")
+    label = broken ? "走弱" : above ? "走强" : "震荡";
+  else if (start.close > watch.high && !broken)
+    label = above
+      ? change < 0
+        ? "突破后回落"
+        : change > 0
+          ? "突破延续"
+          : "守住前高"
+      : "回到区间";
+  else if (start.close <= watch.low)
+    label = broken ? "仍在低位" : above ? "突破上沿" : "收回前低";
+  return { ...relative, label, broken, above, distance };
+}
+
+export function comparePeriod(rows: Security[], days: 5 | 20) {
+  const value = (s: Security) => (days === 5 ? s.r5 : s.r20);
+  const best = rows
+    .filter((s) => value(s) != null)
+    .sort((a, b) => value(b)! - value(a)!)[0];
+  return {
+    best,
+    value,
+    excess: best ? (days === 5 ? best.excess5 : best.excess) : null,
   };
 }

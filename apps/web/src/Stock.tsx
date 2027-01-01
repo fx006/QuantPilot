@@ -30,6 +30,7 @@ import {
   Num,
 } from "./research";
 import { Chart, Candles } from "./Charts";
+import { Reports } from "./Reports";
 export function lines(s: Security) {
   if (s.stage === "资料不足" || s.ma5 == null || s.ma20 == null) return null;
   if (s.stage === "上行回调") return { high: s.ma5, low: s.ma20 };
@@ -316,7 +317,7 @@ export function Stock({ w }: Props) {
             .sort((a, b) => a.trend! - b.trend!);
     w.compare([s, ...sample.filter((a) => a.code !== s.code).slice(0, 2)]);
   };
-  const observed = w.personal.some(
+  const observed = w.personal.find(
     (item) => item.watch && item.ids?.includes(s.code) && item.date === d.date,
   );
   const delta = s.r1 != null && t ? s.r1 - t.median : null;
@@ -398,7 +399,11 @@ export function Stock({ w }: Props) {
         />
       </section>
       {w.stockTab === 1 ? (
-        <Finance w={w} />
+        w.demo ? (
+          <Finance w={w} />
+        ) : (
+          <Reports w={w} key={s.code + d.date} />
+        )
       ) : w.stockTab === 3 ? (
         <Forecast w={w} />
       ) : (
@@ -411,6 +416,22 @@ export function Stock({ w }: Props) {
               </h2>
               <Link onClick={() => w.open("stage")}>判定依据</Link>
             </div>
+            {w.stockQuestion && (
+              <div className="decision">
+                <b>针对「{w.stockQuestion}」</b>　{s.name}今日 {signed(s.r1)}
+                {s.r1 != null &&
+                  ((/下跌|大跌/.test(w.stockQuestion) && s.r1 >= 0) ||
+                    (/上涨|大涨/.test(w.stockQuestion) && s.r1 <= 0)) &&
+                  "（所选日期的涨跌方向与问句不一致，请核对日期）"}
+                ，行业中位数 {signed(t?.median)}，市场中位数{" "}
+                {signed(d.breadth.at(-1)?.median)}。
+                {s.event
+                  ? "已披露的" +
+                    s.event +
+                    "进展与涨跌同日出现，仍需核对实际影响。"
+                  : "未核实相关直接公告，现有量价信息不能确定消息原因。"}
+              </div>
+            )}
             <div className="decision">
               近 20 日{s.r20 == null ? "收益资料不足" : "累计 " + signed(s.r20)}
               ，今日涨跌 {signed(s.r1)}，成交量为前五日中位数的{" "}
@@ -472,21 +493,27 @@ export function Stock({ w }: Props) {
                   </p>
                   {[
                     [
-                      "走强",
+                      isPull
+                        ? "走强"
+                        : s.close > levels.high
+                          ? "守住前高"
+                          : "突破前高",
                       "收盘 > " + fmt(levels.high),
                       isPull
                         ? "收复短期均线，核对量能与持续性。"
-                        : "突破原区间，检查是否同步放量。",
+                        : s.close > levels.high
+                          ? "仍高于原前高，涨跌需与研究日另比。"
+                          : "突破原区间，检查是否同步放量。",
                       "up",
                     ],
                     [
-                      "震荡",
+                      isPull ? "震荡" : "区间内",
                       fmt(levels.low) + " < 收盘 ≤ " + fmt(levels.high),
                       "留意区间内量能和同行变化。",
                       "blue",
                     ],
                     [
-                      "走弱",
+                      isPull ? "走弱" : "触及下沿",
                       "收盘 ≤ " + fmt(levels.low),
                       "记录首次失守，重新判断走势。",
                       "down",
@@ -504,7 +531,7 @@ export function Stock({ w }: Props) {
                     className="btn full primary mt12"
                     onClick={() =>
                       observed
-                        ? w.go("track")
+                        ? (w.setSavedId(observed.id), w.go("track"))
                         : w.save(s.name + " · 五日观察", "watch", levels)
                     }
                   >
@@ -564,7 +591,11 @@ export function Stock({ w }: Props) {
               </div>
               {w.stockTab === 2 ? (
                 <>
-                  {s.event ? (
+                  {!w.demo ? (
+                    <p className="note">
+                      下方按当时公开时间列出公司公告。可打开原文核实事件进度。
+                    </p>
+                  ) : s.event ? (
                     <button
                       className="watchrow"
                       onClick={() => w.open("event")}
@@ -589,6 +620,9 @@ export function Stock({ w }: Props) {
               )}
             </div>
           </div>
+          {!w.demo && w.stockTab === 2 && (
+            <Reports events w={w} key={s.code + d.date} />
+          )}
         </>
       )}
     </main>

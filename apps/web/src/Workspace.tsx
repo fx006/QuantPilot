@@ -30,6 +30,9 @@ import {
   summary,
   explain,
   difference,
+  observeLine,
+  sinceResearch,
+  comparePeriod,
 } from "./research";
 import { Paths, colors } from "./Charts";
 import { financeDemo } from "./Stock";
@@ -47,9 +50,8 @@ export function Compare({ w }: Props) {
   )
     .map((id) => w.map.get(id))
     .filter(Boolean) as Security[];
-  const best = rows
-    .filter((s) => s.r20 != null)
-    .sort((a, b) => b.r20! - a.r20!)[0];
+  const days = n ? 20 : 5;
+  const { best, value, excess } = comparePeriod(rows, days);
   return (
     <main className="content stack">
       <div>
@@ -104,12 +106,13 @@ export function Compare({ w }: Props) {
               <h2>同期累计涨跌</h2>
               <Seg idx={n} set={setN} labels={["近 5 日", "近 20 日"]} />
             </div>
-            <Paths w={w} rows={rows} n={n ? 20 : 5} />
+            <Paths w={w} rows={rows} n={days} />
             {best && (
               <div className="insight mt16">
                 <Ai />
-                {best.name} 在这组公司中近 20 日涨幅最高，为 {signed(best.r20)}
-                。同期相对本行业中位数 {signed(best.excess, 2, " 个百分点")}。
+                {best.name} 在这组公司中近 {days} 日收益最高，为{" "}
+                {signed(value(best))}
+                。同期相对本行业中位数 {signed(excess, 2, " 个百分点")}。
               </div>
             )}
           </section>
@@ -129,11 +132,12 @@ export function Compare({ w }: Props) {
                           "市净率",
                           "前三季度归母净利润同比",
                           "经营现金流 / 归母净利",
-                          "2025 年经营现金流",
+                          (w.d.finance?.years.at(-1) || "2025") +
+                            " 年经营现金流",
                         ]
                       : [
                           "今日涨跌",
-                          "20 日收益",
+                          days + " 日收益",
                           "成交量比",
                           "趋势名次",
                           "动量名次",
@@ -158,9 +162,15 @@ export function Compare({ w }: Props) {
                               {s.pe != null && s.pe < 0 ? "亏损" : fmt(s.pe)}
                             </td>
                             <td>{fmt(s.pb)}</td>
-                            <td>{signed(f?.[3])}</td>
-                            <td>{fmt(f?.[4])}</td>
-                            <td>{f ? f[2] + " 亿" : "—"}</td>
+                            <td>{signed(f?.[3] ?? s.profitGrowth)}</td>
+                            <td>{fmt(f?.[4] ?? s.cashRatio)}</td>
+                            <td>
+                              {f
+                                ? f[2] + " 亿"
+                                : s.annualCash == null
+                                  ? "—"
+                                  : fmt(s.annualCash) + " 亿"}
+                            </td>
                           </>
                         ) : (
                           <>
@@ -168,7 +178,7 @@ export function Compare({ w }: Props) {
                               <Change x={s.r1} />
                             </td>
                             <td>
-                              <Change x={s.r20} />
+                              <Change x={value(s)} />
                             </td>
                             <td>{fmt(s.volRatio, 1)}%</td>
                             <td>{s.trend ?? "—"}</td>
@@ -183,7 +193,8 @@ export function Compare({ w }: Props) {
               </table>
             </div>
             <div className="pad note">
-              同一研究日 · 名次按全市场榜单。未覆盖的财务字段以横线标出。
+              同一研究日 · 趋势与动量使用原榜单，动量按 20
+              日收益排名。未覆盖的财务字段以横线标出。
             </div>
           </div>
         </>
@@ -195,7 +206,10 @@ export function Compare({ w }: Props) {
 }
 function Follow({ w, item }: Props & { item: Saved }) {
   const [start, setStart] = useState<Day>();
-  const [steps, setSteps] = useState<Day[]>([]);
+  const [steps, setSteps] = useState<
+    (Pick<Security, "close" | "r1" | "stage" | "factor"> & { date: string })[]
+  >([]);
+  const [failedLoad, setFailedLoad] = useState(false);
   const [view, setView] = useState(0);
   const dates = w.options
     .filter((d) => d > item.date && d <= w.d.date)
@@ -204,8 +218,22 @@ function Follow({ w, item }: Props & { item: Saved }) {
     let alive = true;
     setSteps([]);
     getDay(item.date).then((d) => alive && setStart(d));
-    if (item.watch)
-      Promise.all(dates.map(getDay)).then((ds) => alive && setSteps(ds));
+    setFailedLoad(false);
+    if (item.watch && dates.length)
+      fetch(
+        "/api/review/" +
+          item.date +
+          "/" +
+          item.ids![0] +
+          "?through=" +
+          w.d.date,
+      )
+        .then((r) => {
+          if (!r.ok) throw new Error();
+          return r.json();
+        })
+        .then((ds) => alive && setSteps(ds))
+        .catch(() => alive && setFailedLoad(true));
     return () => {
       alive = false;
     };
@@ -354,12 +382,14 @@ function Follow({ w, item }: Props & { item: Saved }) {
       </>
     );
   }
+  const baseline = new Map(start.stocks.map((s) => [s.code, s]));
   const stocks = item
-    .ids!.map((id) => w.map.get(id) ?? start.stocks.find((s) => s.code === id)!)
+    .ids!.map((id) => w.map.get(id) ?? baseline.get(id)!)
     .filter(Boolean);
   if (item.watch) {
     const watch = item.watch;
     const code = item.ids![0];
+    const base = baseline.get(code)!;
     let failed = false,
       wasBelow = false;
     return (
@@ -369,43 +399,63 @@ function Follow({ w, item }: Props & { item: Saved }) {
           <Link onClick={() => w.inspect(code)}>查看公司</Link>
         </div>
         <div className="insight mt16">
-          以 {item.date} 的 {fmt(watch.low)} 元与 {fmt(watch.high)}{" "}
-          元为观察线，后五个交易日按收盘确认。
+          以 {item.date} 收盘 {fmt(base.close)} 元为基准，观察区间{" "}
+          {fmt(watch.low)} 至 {fmt(watch.high)}{" "}
+          元。后五个交易日按研究日可比价格判读，保留原始收盘。
         </div>
-        {steps.length < dates.length && (
-          <p className="mt16 muted">正在读取后续收盘…</p>
+        {failedLoad ? (
+          <p className="note">暂未取得复核行情，请稍后重试。</p>
+        ) : (
+          steps.length < dates.length && (
+            <p className="mt16 muted">正在读取后续收盘…</p>
+          )
         )}
         {steps.map((step) => {
-          const s = step.stocks.find((t) => t.code === code);
-          if (!s || s.r1 == null)
+          const s = step;
+          const result = observeLine(base, s, watch);
+          if (!result)
             return (
               <div key={step.date} className="watchrow">
                 {step.date}　缺少可比收盘
               </div>
             );
-          const broken = s.close <= watch.low;
-          const text = broken
+          const { broken, above, label, change, close, distance } = result;
+          const history = broken
             ? failed
               ? wasBelow
-                ? "仍在观察线下"
+                ? "仍在下沿或以下"
                 : "再次失守"
-              : "首次失守"
+              : base.close <= watch.low
+                ? "尚未收回下沿"
+                : "首次失守"
             : wasBelow
               ? "已收回观察线"
               : failed
                 ? "此前曾失守"
                 : "未失守";
-          wasBelow = broken;
           failed ||= broken;
+          wasBelow = broken;
           return (
-            <div key={step.date} className="watchrow">
-              <span>{step.date}</span>
-              <b>{fmt(s.close)} 元</b>
-              <span className="tag blue">
-                {broken ? "走弱" : s.close > watch.high ? "走强" : "震荡"}
-              </span>
-              <span>{text}</span>
-              <span className="muted push">当日阶段 · {s.stage}</span>
+            <div key={step.date} className="watchday">
+              <div className="row gap12 wrap">
+                <b>{step.date}</b>
+                <span
+                  className={
+                    "tag " +
+                    (broken ? "down" : above && change > 0 ? "up" : "blue")
+                  }
+                >
+                  {label}
+                </span>
+                <span>
+                  较研究日 <Change x={change} />，{distance}
+                </span>
+                <span className="push muted f13">当日阶段 · {s.stage}</span>
+              </div>
+              <div className="note mt8">
+                可比收盘 {fmt(close)} 元　·　原始收盘 {fmt(s.close)} 元　·　
+                {history}
+              </div>
             </div>
           );
         })}
@@ -450,18 +500,13 @@ function Follow({ w, item }: Props & { item: Saved }) {
                   <Change
                     x={
                       w.map.has(s.code)
-                        ? s.factor != null
-                          ? (s.factor /
-                              start.stocks.find((a) => a.code === s.code)!
-                                .factor! -
-                              1) *
-                            100
-                          : (s.close / item.prices[s.code] - 1) * 100
+                        ? (sinceResearch(baseline.get(s.code)!, s)?.change ??
+                          null)
                         : null
                     }
                   />
                 </td>
-                <td>{s.stage}</td>
+                <td>{w.map.get(s.code)?.stage ?? "当日无资料"}</td>
               </tr>
             ))}
           </tbody>
@@ -582,7 +627,7 @@ export function Lab({ w }: Props) {
                   "量能与均线、回调幅度联合筛选。",
                   "短期大幅回落后低点回升。",
                   "按项目阶段查看直接公告，示例可用。",
-                  "最近三年经营现金流为正，示例可用。",
+                  "最近三个完整年报的经营现金流为正。",
                   "市盈率 TTM 不超过 30 倍。",
                 ][k]
               }

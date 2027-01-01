@@ -15,3 +15,6 @@ data/*.parquet
 /docs/
 /评审/
 /output/pdf/
+
+# 盘后滚动数据
+/data/recent/

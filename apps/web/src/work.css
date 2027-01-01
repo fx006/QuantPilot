@@ -400,3 +400,55 @@ input[type="checkbox"] {
     flex-wrap: wrap;
   }
 }
+.parseNotice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  background: #fff9eb;
+  color: #875214;
+  border: 1px solid #f5dfae;
+  border-radius: 9px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  line-height: 1.65;
+}
+.parseNotice .grow {
+  min-width: 190px;
+  overflow-wrap: anywhere;
+}
+.watchday {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.watchday .push {
+  white-space: nowrap;
+}
+.hero .parseNotice {
+  max-width: 840px;
+}
+.updateHint {
+  font-size: 13px;
+  color: var(--p);
+  background: #edf3ff;
+  padding: 8px 16px;
+  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+}
+.updateHint button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.filing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text);
+  padding: 13px 0;
+  border-top: 1px solid var(--line2);
+}
+.filing:hover {
+  color: var(--p);
+}

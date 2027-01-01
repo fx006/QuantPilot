@@ -222,8 +222,16 @@ export function Paths({
     w.d.date,
     rows.map((x) => x.code),
   );
-  const a = (bars[rows[0]?.code] || []).slice(-n - 1);
-  if (!a.length) return <div className="empty">请选择要对比的公司</div>;
+  const a =
+    Object.values(bars)
+      .find((b) => b.length >= n + 1)
+      ?.slice(-n - 1) ?? [];
+  if (!a.length)
+    return (
+      <div className="empty">
+        {rows.length ? "暂无完整区间走势" : "请选择要对比的公司"}
+      </div>
+    );
   const lines = rows.map((s) => {
     const ps = bars[s.code]?.slice(-n - 1) || [];
     return {
@@ -233,7 +241,7 @@ export function Paths({
       lineStyle: { width: 2.2 },
       data: a.map((t) => {
         const p = ps.find((b) => b.date === t.date);
-        return p && ps[0].date === a[0].date
+        return p && ps.length === n + 1 && ps[0].date === a[0].date
           ? +fmt((p.close / ps[0].close - 1) * 100)
           : null;
       }),

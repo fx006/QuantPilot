@@ -128,7 +128,12 @@ export function Market({ w }: Props) {
             <DateBtn w={w} />
             <span className="row f13 muted">
               <i className="dot" />
-              {w.demo ? "示意数据" : "历史回放"}　收盘 15:00
+              {w.demo
+                ? "示意数据"
+                : w.source === "recent"
+                  ? "盘后行情"
+                  : "历史回放"}
+              　收盘 15:00
             </span>
           </div>
           <Ask w={w} text={w.demo ? firstQ : realQ} />

@@ -20,7 +20,9 @@ import {
   fresh,
   signed,
   tone,
-  toQuery,
+  namedCompanies,
+  parseQuestion,
+  summary,
   results,
   sorted,
   sec,
@@ -46,7 +48,19 @@ export type Save = {
   watch?: { low: number; high: number; event?: string };
   prices: Record<string, number>;
 };
-type Dates = { history: string[]; demo: string[] };
+export type Dates = {
+  history: string[];
+  recent: string[];
+  demo: string[];
+  update: { running: boolean; message: string; auto: boolean };
+};
+export function windowFor(d: string, dates: Dates) {
+  return dates.demo.includes(d)
+    ? "demo"
+    : dates.recent.includes(d)
+      ? "recent"
+      : "history";
+}
 const cache = new Map<string, Promise<Day>>();
 export function getDay(d: string) {
   if (!cache.has(d))
@@ -57,11 +71,18 @@ export function getDay(d: string) {
         return r.json();
       }),
     );
+  if (cache.size > 16) cache.delete(cache.keys().next().value!);
   return cache.get(d)!;
 }
-export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
+export function useWork(
+  d: Day,
+  dates: Dates,
+  onDate: (d: string) => void,
+  refresh: () => void,
+) {
   const demo = simulated(d),
-    options = demo ? dates.demo : dates.history;
+    source = windowFor(d.date, dates),
+    options = dates[source];
   const [page, setPage] = useState(location.hash.slice(1) || "market");
   const [panel, setPanel] = useState<Panel>({ kind: "" });
   const [q, setQ] = useState<Query>(() => fresh(demo));
@@ -80,6 +101,15 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
     [asc, setAsc] = useState(false);
   const [industry, setIndustry] = useState(d.sectors[0].id);
   const [from, setFrom] = useState("market");
+  const [unparsed, setUnparsed] = useState<{
+    query: Query | null;
+    ignored: string[];
+  } | null>(null);
+  const [candidates, setCandidates] = useState<{
+    stocks: Security[];
+    text: string;
+  }>();
+  const [stockQuestion, setStockQuestion] = useState("");
   const [prior, setPrior] = useState<Query | null>(null);
   const [origin, setOrigin] = useState<{
     query: Query;
@@ -107,11 +137,16 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
   const result = results(d, q);
   const ordered = sorted(result.rows, q, sort, asc);
   const picked = result.rows.filter((s) => chosen.includes(s.code));
-  const personal = saved.filter((s) => s.demo === demo);
+  const personal = saved.filter(
+    (s) => s.demo === demo && options.includes(s.date),
+  );
   useEffect(() => {
     localStorage.setItem("qp-saved-v2", JSON.stringify(saved));
   }, [saved]);
   useEffect(() => {
+    setPrior(null);
+    setUnparsed(null);
+    setStockQuestion("");
     setPrevious(undefined);
     let alive = true;
     if (options.includes(d.previous))
@@ -147,6 +182,7 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
     };
   }, []);
   function close() {
+    setUnparsed(null);
     setPanel({ kind: "" });
   }
   function open(kind: string, id?: string, index?: number) {
@@ -158,10 +194,17 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
     close();
     scrollTo(0, 0);
   }
-  function inspect(code: string, tab = 0) {
+  useEffect(() => {
+    const link = new URL(location.href);
+    if (page === "stock") link.searchParams.set("code", active);
+    else link.searchParams.delete("code");
+    history.replaceState(null, "", link);
+  }, [page, active]);
+  function inspect(code: string, tab = 0, question = "") {
     if (!map.has(code)) return setTip("此证券在当前日期没有记录");
     if (page !== "stock") setFrom(page);
     setActive(code);
+    setStockQuestion(question);
     setStockTab(tab);
     go("stock");
   }
@@ -170,6 +213,7 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
     go("sector");
   }
   function apply(next: Query, diff = true) {
+    setUnparsed(null);
     setPrior(diff ? q : null);
     setQ(next);
     close();
@@ -200,35 +244,79 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
         .map((s) => s.code),
     );
   }
-  function ask(text: string) {
-    text = text.trim();
-    const found = d.stocks.find((s) =>
-      [s.name, codeText(s.code), s.code].some(
-        (k) => k.toLowerCase() === text.toLowerCase(),
-      ),
-    );
-    if (found) return inspect(found.code);
-    if (/利润|回款|为什么现金流/.test(text)) return inspect(stock.code, 1);
-    if (/概率榜|模型|三日盈利/.test(text)) return inspect(stock.code, 3);
-    if (/为什么|异动|情景/.test(text)) return inspect(stock.code);
-    if (page === "screen" && text === q.text)
-      return setTip("继续沿用当前可编辑条件");
-    if (!demo && /经营规模|年报|现金流|中标|营业收入|直接事件/.test(text))
-      return open("missing");
-    const next = toQuery(
-      text,
-      d,
-      page === "screen" ? q : fresh(demo),
-      picked.map((s) => s.code),
-      ordered.map((s) => s.code),
-    );
-    if (!next)
-      return setTip("未识别完整条件，可输入股票全名、代码或选择下方例句");
+  function execute(next: Query) {
     if (next.subset && !next.subset.length)
       return setTip("引用范围为空，请先勾选或调整条件");
     if (page === "screen") apply(next);
     else reset(next);
     go("screen");
+  }
+  function study(code: string, text: string) {
+    const tab = /利润|回款|现金流|财报|经营|估值|市盈率/.test(text)
+      ? 1
+      : /概率榜|模型|三日盈利|预测/.test(text)
+        ? 3
+        : /公告|事件/.test(text)
+          ? 2
+          : 0;
+    return inspect(
+      code,
+      tab,
+      /为什么|为何|下跌|上涨|大涨|大跌|异动|涨跌/.test(text) ? text : "",
+    );
+  }
+  function ask(text: string) {
+    text = text.trim();
+    setUnparsed(null);
+    const named = namedCompanies(text, d.stocks);
+    if (named.length > 1) {
+      if (/比较|对比/.test(text)) return compare(named);
+      setCandidates({ stocks: named, text });
+      return open("chooseCompany");
+    }
+    if (named.length === 1) return study(named[0].code, text);
+    if (
+      /同行|同业/.test(text) &&
+      /现金流/.test(text) &&
+      stock.sector &&
+      (demo || d.finance)
+    ) {
+      reset({
+        ...fresh(demo),
+        industry: stock.sector,
+        text,
+        rules: [{ key: "positive", op: "=", value: "是" }],
+      });
+      go("screen");
+      return;
+    }
+    if (/(?:^|\D)\d{6}(?!\d)|QP\d{3}/i.test(text))
+      return setTip("当前日期未找到这个代码，请核对公司或切换数据集");
+    if (
+      /为什么|为何|异动|情景|利润|回款|概率榜|模型|三日盈利|今天.*(?:上涨|下跌)/.test(
+        text,
+      ) &&
+      !/筛选|哪些|列出|找出|其中/.test(text)
+    ) {
+      if (!map.has(active)) return open("search");
+      return study(active, text);
+    }
+    const base = page === "screen" ? q : { ...fresh(demo), rules: [] };
+    const parsed = parseQuestion(
+      text,
+      d,
+      base,
+      picked.map((s) => s.code),
+      ordered.map((s) => s.code),
+    );
+    if (parsed.ignored.length || !parsed.query) {
+      setUnparsed({
+        ...parsed,
+        ignored: parsed.ignored.length ? parsed.ignored : [text || "空白问句"],
+      });
+      return;
+    }
+    execute(parsed.query);
   }
   function compare(list: Security[]) {
     if (list.length < 2 || list.length > 6)
@@ -263,10 +351,12 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
   return {
     d,
     dates,
+    source,
+    refresh,
     options,
     demo,
     onDate,
-    previous,
+    previous: previous?.date === d.previous ? previous : undefined,
     origin,
     remember,
     restore,
@@ -280,7 +370,12 @@ export function useWork(d: Day, dates: Dates, onDate: (d: string) => void) {
     apply,
     reset,
     prior,
-    setPrior,
+    candidates,
+    study,
+    unparsed,
+    setUnparsed,
+    execute,
+    stockQuestion,
     mode,
     setMode,
     view,
@@ -377,25 +472,72 @@ export function Ask({
   const [value, set] = useState(text);
   useEffect(() => set(text), [text]);
   return (
-    <form
-      className={"bigask " + (compact ? "compactAsk" : "")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        w.ask(value);
-      }}
-    >
-      <Ai />
-      <input
-        aria-label="研究问题"
-        placeholder="输入股票名称、代码或选股条件"
-        value={value}
-        onChange={(e) => set(e.target.value)}
-      />
-      <button className="btn primary">
-        {label}
-        <ArrowUpRight size={17} />
+    <>
+      <form
+        className={"bigask " + (compact ? "compactAsk" : "")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          w.ask(value);
+        }}
+      >
+        <Ai />
+        <input
+          aria-label="研究问题"
+          placeholder="输入股票名称、代码或选股条件"
+          value={value}
+          onChange={(e) => {
+            w.setUnparsed(null);
+            set(e.target.value);
+          }}
+        />
+        <button className="btn primary">
+          {label}
+          <ArrowUpRight size={17} />
+        </button>
+      </form>
+      <ParseNotice w={w} />
+    </>
+  );
+}
+function ParseNotice({ w }: Props) {
+  const draft = w.unparsed;
+  if (!draft) return null;
+  const { query, ignored } = draft;
+  return (
+    <div className="parseNotice" role="status">
+      <div className="grow">
+        <b>暂未支持 · {ignored.join("、")}</b>
+        <div className="f13 mt4">
+          {query
+            ? "可识别条件　" +
+              [
+                w.d.sectors.find((s) => s.id === query.industry)?.name,
+                summary(query),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "请调整问句或使用条件选股。"}{" "}
+          当前结果保持不变。
+        </div>
+      </div>
+      {query && (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => w.execute(query)}
+        >
+          仅执行已识别条件
+        </button>
+      )}
+      <button
+        aria-label="关闭解析提示"
+        type="button"
+        className="icoBtn"
+        onClick={() => w.setUnparsed(null)}
+      >
+        <X size={16} />
       </button>
-    </form>
+    </div>
   );
 }
 export function Modal({
@@ -461,7 +603,7 @@ export function SearchBox({ w }: Props) {
         className="searchrow"
         onSubmit={(e) => {
           e.preventDefault();
-          list[0] ? w.inspect(list[0].code) : w.ask(t);
+          list.length === 1 ? w.inspect(list[0].code) : w.ask(t);
         }}
       >
         <Search size={18} />
@@ -469,10 +611,14 @@ export function SearchBox({ w }: Props) {
           autoFocus
           placeholder="公司简称、代码或研究问题"
           value={t}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => {
+            w.setUnparsed(null);
+            set(e.target.value);
+          }}
         />
         <button className="blue">搜索</button>
       </form>
+      <ParseNotice w={w} />
       <p className="note mt12">
         {t ? "搜索结果" : "当前公司与趋势榜"} · {w.d.date}
       </p>

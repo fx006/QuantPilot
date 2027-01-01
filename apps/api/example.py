@@ -111,7 +111,8 @@ def day(d):
     stocks = []
     for k, (name, sector, p, r, w, lead, v, rank, r20, score) in enumerate(NAMES):
         code = f"QP{k + 1:03}"
-        bar = bars(d, code)[-1]
+        series = bars(d, code)
+        bar = series[-1]
         if old:
             if k == 0:
                 v = 84
@@ -128,11 +129,21 @@ def day(d):
                 code=code,
                 name=name,
                 sector=ids[sector],
+                board="主板",
                 r1=r,
-                r3=r + 1,
-                r5=5 + k * 0.3,
-                r10=6 + k * 0.25,
-                r20=r20,
+                **{
+                    f"r{n}": 100 * (x / series[-n - 1]["close"] - 1)
+                    for n in (3, 5, 10, 20, 30)
+                },
+                **{
+                    f"amp{n}": 100
+                    * (
+                        max(b["high"] for b in series[-n:])
+                        - min(b["low"] for b in series[-n:])
+                    )
+                    / series[-n - 1]["close"]
+                    for n in (5, 10, 20, 30)
+                },
                 leader=lead,
                 leaderRank=lead,
                 leaderCount=100,
@@ -167,6 +178,10 @@ def day(d):
                 panic=False,
             )
         )
+    for row in stocks:
+        peers = [x for x in stocks if x["sector"] == row["sector"]]
+        for n in (5, 10, 30):
+            row[f"excess{n}"] = row[f"r{n}"] - st.median(x[f"r{n}"] for x in peers)
     for i, row in enumerate(sorted(stocks, key=lambda x: -x["r20"])):
         row["momentum"] = i + 1
         row["localMomentum"] = row["localR20"] = 1 + sum(

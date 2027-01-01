@@ -64,12 +64,14 @@ const descriptions: Record<Method, string> = {
     "5 日跌幅至少 12%，最低价不高于昨收 94%，收盘不低于最低价的 102% 且不高于昨收的 97%，量比至少 1.5。",
   event:
     "仅看与公司直接相关的进展。趋势与事件求交时先截取原榜前 K 名，不补空位。当前仅示例有事件记录。",
-  quality: "最近三个连续完整年报的经营现金流净额均为正。当前仅示例有年报记录。",
+  quality:
+    "最近三个连续完整年报的经营现金流净额均为正。缺一年即单列为资料不足。",
   value: "市盈率 TTM 不高于 30 倍，亏损或无法计算的公司单列为不可比较。",
 };
 const methodKeys = Object.keys(methods) as Method[];
 export function useMethod(w: Work, m: Method, only: boolean) {
-  if (!w.demo && ["event", "quality"].includes(m)) return w.open("missing");
+  if (!w.demo && (m === "event" || (m === "quality" && !w.d.finance)))
+    return w.open("missing");
   const q = w.q;
   w.apply({
     ...q,
@@ -135,9 +137,11 @@ function MethodBar({ w }: Props) {
           aria-label="榜单数量"
           onChange={(e) => w.apply({ ...q, k: +e.target.value })}
         >
-          {[3, 5, 10, 20, 50].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
+          {[...new Set([3, 5, 10, 20, 50, q.k])]
+            .sort((a, b) => a - b)
+            .map((n) => (
+              <option key={n}>{n}</option>
+            ))}
         </select>
         <span className="muted f13">名 · 原池截榜后再筛选</span>
         <Link
@@ -219,7 +223,10 @@ export function Editor({ w }: Props) {
   const [r, set] = useState<Clause>(old || clause("r1"));
   const [cat, change] = useState(w.panel.id || fields[r.key][0]);
   const desc = fields[r.key];
-  const demoOnly = ["event", "positive", "income"].includes(r.key) && !w.demo;
+  const demoOnly =
+    !w.demo &&
+    (r.key === "event" ||
+      (!w.d.finance && ["positive", "income"].includes(r.key)));
   const fixed = ["pull", "leader", "income"].includes(r.key);
   function apply() {
     const updated = [...w.q.rules];
@@ -302,11 +309,13 @@ export function Editor({ w }: Props) {
               value={r.value}
               onChange={(e) => set({ ...r, value: e.target.value })}
             >
-              {(r.key === "stage"
-                ? stageList
-                : r.key === "event"
-                  ? ["全部", "中标", "签约", "交付", "收入确认", "业绩快报"]
-                  : ["是", "否"]
+              {(r.key === "board"
+                ? ["主板", "创业板", "科创板"]
+                : r.key === "stage"
+                  ? stageList
+                  : r.key === "event"
+                    ? ["全部", "中标", "签约", "交付", "收入确认", "业绩快报"]
+                    : ["是", "否"]
               ).map((a) => (
                 <option key={a}>{a}</option>
               ))}
@@ -334,7 +343,8 @@ export function Editor({ w }: Props) {
         )}
         {r.key === "income" && (
           <p className="mt12 f13">
-            按 2026 年前三季度已披露营业收入在同行中排名。仅替换此条规则。
+            按 {w.d.finance?.period ?? "2026-09-30"}{" "}
+            同期营业总收入在有数据的同行中排名。仅替换此条规则。
           </p>
         )}
         {demoOnly && (
@@ -495,7 +505,7 @@ export function DiffPanel({ w }: Props) {
 }
 export function Screen({ w }: Props) {
   const { q, d, result, ordered, picked } = w;
-  const [range, setRange] = useState(0);
+  const range = !q.subset ? 0 : q.subsetSource === "picked" ? 1 : 2;
   const [page, setPage] = useState(0);
   const [chartPick, chartSet] = useState(0);
   const group = d.sectors.find((s) => s.id === q.industry);
@@ -536,10 +546,26 @@ export function Screen({ w }: Props) {
     const n = sec(d, s)?.name ?? "未分类";
     qty.set(n, (qty.get(n) ?? 0) + 1);
   });
+  const quality =
+    q.methods.includes("quality") || q.rules.some((r) => r.key === "positive");
   const income = q.rules.some((r) => r.key === "income");
   const hasFinance =
     q.rules.some((r) => ["positive", "pe", "pb"].includes(r.key)) ||
     q.methods.some((m) => ["value", "quality"].includes(m));
+  const metrics = [
+    ...new Set(
+      q.rules
+        .map((r) => r.key)
+        .filter(
+          (
+            k,
+          ): k is Extract<
+            Key,
+            `amp${number}` | `excess${string}` | `r${number}`
+          > => /^(amp\d+|excess\d*|r(?:3|5|10|20|30))$/.test(k),
+        ),
+    ),
+  ];
   const hasEvent =
     q.rules.some((r) => r.key === "event") || q.methods.includes("event");
   return (
@@ -596,9 +622,11 @@ export function Screen({ w }: Props) {
                   <Seg
                     idx={range}
                     set={(i) => {
-                      setRange(i);
+                      if (i === 1 && !picked.length)
+                        return w.setTip("请先勾选公司");
                       w.apply({
                         ...q,
+                        subsetSource: i === 1 ? "picked" : "result",
                         subset:
                           i === 1
                             ? picked.map((s) => s.code)
@@ -698,7 +726,6 @@ export function Screen({ w }: Props) {
                 className="link gray"
                 onClick={() => {
                   w.reset();
-                  setRange(0);
                 }}
               >
                 <RotateCcw size={13} />
@@ -716,6 +743,19 @@ export function Screen({ w }: Props) {
           </div>
         </div>
       </div>
+      {!w.demo && d.finance && (quality || income) && (
+        <div className="insight">
+          <Ai />
+          {quality
+            ? "经营现金流净额 · " +
+              d.finance.years.join(" / ") +
+              " 完整年报，覆盖 " +
+              d.finance.coverage +
+              " 家"
+            : "营业总收入 · " + d.finance.period + "，按可见的同行资料排名"}
+          。仅使用早于研究日披露的可见记录。缺年或缺项不推定为零。
+        </div>
+      )}
       {group && (
         <div className="insight">
           <Ai />
@@ -767,7 +807,8 @@ export function Screen({ w }: Props) {
             ) : (
               prev && (
                 <Link onClick={() => w.open("dateDiff")} gray>
-                  较上日　<span className="up">新进 {prev.added.length}</span>　
+                  同条件 · 较上日　
+                  <span className="up">新进 {prev.added.length}</span>　
                   <span className="down">移出 {prev.removed.length}</span>
                 </Link>
               )
@@ -837,10 +878,15 @@ export function Screen({ w }: Props) {
                     <th>{header("收盘价", "close")}</th>
                     <th>{header("今日涨跌", "r1")}</th>
                     <th className="center">20 日走势</th>
+                    {metrics.map((k) => (
+                      <th key={k}>{fields[k][1]}</th>
+                    ))}
                     {hasFinance ? (
                       <>
                         <th>{header("市盈率", "pe")}</th>
-                        <th>市净率</th>
+                        <th>
+                          {quality && !w.demo ? "年报经营现金流" : "市净率"}
+                        </th>
                       </>
                     ) : (
                       <>
@@ -878,7 +924,12 @@ export function Screen({ w }: Props) {
                       <td className="left">
                         <SmallName w={w} s={s} />
                       </td>
-                      <td className="left">{sec(d, s)?.name || "—"}</td>
+                      <td className="left">
+                        {sec(d, s)?.name || "—"}
+                        {q.rules.some((r) => r.key === "board") && (
+                          <div className="hint f12">{s.board}</div>
+                        )}
+                      </td>
                       <td className="medium">{fmt(s.close)}</td>
                       <td>
                         <Change x={s.r1} />
@@ -892,19 +943,43 @@ export function Screen({ w }: Props) {
                           v={s.r20}
                         />
                       </td>
+                      {metrics.map((k) => {
+                        const v = s[k];
+                        return (
+                          <td key={k} className="num">
+                            {k.startsWith("amp")
+                              ? v == null
+                                ? "—"
+                                : fmt(v) + "%"
+                              : signed(
+                                  v,
+                                  2,
+                                  k.startsWith("excess") ? " pp" : "%",
+                                )}
+                          </td>
+                        );
+                      })}
                       {hasFinance ? (
                         <>
                           <td>
                             {s.pe != null && s.pe <= 0 ? "亏损" : fmt(s.pe)}
                           </td>
-                          <td>{fmt(s.pb)}</td>
+                          <td>
+                            {quality && !w.demo
+                              ? s.annualCash != null
+                                ? fmt(s.annualCash) + " 亿"
+                                : "—"
+                              : fmt(s.pb)}
+                          </td>
                         </>
                       ) : (
                         <>
                           <td>{s.wins ?? "—"} / 5</td>
                           <td>
                             {income
-                              ? "前 " + (s.revenueRank ?? "—") + "%"
+                              ? s.revenueRank == null
+                                ? "—"
+                                : "前 " + fmt(s.revenueRank, 1) + "%"
                               : s.leader != null
                                 ? "前 " + fmt(s.leader, 1) + "%"
                                 : "—"}

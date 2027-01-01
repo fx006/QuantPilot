@@ -6,8 +6,10 @@ import json
 import duckdb
 import numpy as np
 import pandas as pd
+from .reports import financials
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+WARMUP = 65
 DATES = [
     "2025-12-11",
     "2025-12-12",
@@ -182,6 +184,7 @@ class History:
             )
         }
         self.days = list(self.px["close"].index)
+        self.dates = self.days[WARMUP:]
         close = self.px["close"]
         # 逐日用当日除权参考价链接。向前复权以被查看的 T 日为锚，不引用未来因子。
         ratio = close / self.px["preclose"].replace(0, np.nan)
@@ -189,11 +192,11 @@ class History:
         self.chain = ratio.fillna(1).cumprod().where(close.notna())
         self.r1 = self.r1.where(self.px["tradestatus"] == 1)
         self.ret = {
-            n: (self.chain / self.chain.shift(n) - 1) * 100 for n in [3, 5, 10, 20]
+            n: (self.chain / self.chain.shift(n) - 1) * 100 for n in [3, 5, 10, 20, 30]
         }
         self.active = close.notna()
 
-    @lru_cache(None)
+    @lru_cache(28)
     def members(self, d):
         info = (
             self.groups[self.groups.updateDate <= d]
@@ -206,7 +209,7 @@ class History:
         sub = self.r1.loc[d]
         return sub.groupby(self.members(d).industry), sub.median()
 
-    @lru_cache(None)
+    @lru_cache(28)
     def strength(self, d):
         i = self.days.index(d)
         by = self.members(d).industry
@@ -266,7 +269,7 @@ class History:
         base["without"] = excluded.groupby(by).median()
         return base
 
-    @lru_cache(None)
+    @lru_cache(12)
     def day(self, d):
         i = self.days.index(d)
         prev = self.days[i - 1]
@@ -300,18 +303,30 @@ class History:
         )
         q["factor"] = self.chain.loc[d]
         q["sector"] = group.str[:3]
+        q["board"] = np.select(
+            [q.index.str.startswith("sh.688"), q.index.str.startswith("sz.30")],
+            ["科创板", "创业板"],
+            default="主板",
+        )
         q["close"] = m.close
         q["r1"] = self.r1.loc[d]
         q["st"] = m.isST.eq(1)
-        for n in [3, 5, 10, 20]:
+        for n in [3, 5, 10, 20, 30]:
             q[f"r{n}"] = self.ret[n].loc[d]
         q["pe"] = m.peTTM.replace(0, np.nan)
         q["pb"] = m.pbMRQ
         q["amount"] = m.amount
         q["volume"] = m.volume
-        q["excess"] = q.r20 - q.r20.where(q.r1.notna()).groupby(group).transform(
-            "median"
-        )
+        # 振幅以区间前收为分母，上下界和前收都在 T 日可比口径。
+        scale = price.iloc[-30:] / self.px["close"].iloc[i - 29 : i + 1]
+        highs = self.px["high"].iloc[i - 29 : i + 1] * scale
+        lows = self.px["low"].iloc[i - 29 : i + 1] * scale
+        for n in (5, 10, 20, 30):
+            returns = q[f"r{n}"]
+            peers = returns.where(q.r1.notna()).groupby(group).transform("median")
+            q["excess" if n == 20 else f"excess{n}"] = returns - peers
+            span = highs.tail(n).max(skipna=False) - lows.tail(n).min(skipna=False)
+            q[f"amp{n}"] = 100 * span / price.iloc[-n - 1]
         q["highRatio"] = last / price.max()
         cash = self.px["amount"].iloc[i - 20 : i]
         q["activity"] = m.amount / cash.median(skipna=False).replace(0, np.nan)
@@ -411,8 +426,33 @@ class History:
             indices=indices,
             breadth=breadth,
             sectors=records(s.sort_values("rank")),
+            finance=financials(d, q),
             stocks=records(q),
         )
+
+    def review(self, start, code, through):
+        """情景只需单股后续收盘与阶段，避免为五天各跑一次全池排名。"""
+        first = self.days.index(start) + 1
+        result = []
+        for i in range(first, min(first + 5, self.days.index(through) + 1)):
+            d = self.days[i]
+            change = self.r1.at[d, code]
+            if pd.isna(change):
+                result.append(dict(date=d, r1=None))
+                continue
+            path = self.chain[[code]].iloc[i - 59 : i + 1]
+            close = float(self.px["close"].at[d, code])
+            stage = stages(path * (close / path.iloc[-1])).iat[0]
+            result.append(
+                dict(
+                    date=d,
+                    close=close,
+                    r1=float(change),
+                    factor=float(path.iat[-1, 0]),
+                    stage=stage,
+                )
+            )
+        return result
 
     def bars(self, d, code):
         i = self.days.index(d)
