@@ -19,6 +19,7 @@ type Report = {
   current: Statement;
   prior: Statement;
   annual: Num[];
+  annualPublished: (string | null)[];
   years: number[];
 };
 type Evidence = { report: Report | null; notices: Filing[] | null };
@@ -54,7 +55,7 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
     return () => {
       alive = false;
     };
-  }, [url]);
+  }, [url, w.dates.reportsVersion]);
   const industry = sec(w.d, s);
   if (!data)
     return (
@@ -64,11 +65,18 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
     );
   const r = data.report;
   const filings = data.notices;
+  const nameByMonth: Record<string, [string, RegExp]> = {
+    "03": ["一季度", /一季度报告|第一季度报告/],
+    "06": ["上半年", /半年度报告|半年报/],
+    "09": ["前三季度", /三季度报告|第三季度报告/],
+    "12": ["全年", /年度报告|年报/],
+  };
+  const period = r ? nameByMonth[r.period.slice(5, 7)] : null;
   const original = filings?.find(
     (x) =>
       r &&
       x.title.includes(r.period.slice(0, 4)) &&
-      /(三季度报告|第三季度报告)/.test(x.title) &&
+      period?.[1].test(x.title) &&
       !x.title.includes("摘要"),
   );
   const list = (
@@ -174,7 +182,7 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
         <Ai />
         <div className="grow">
           <b>
-            {s.name} · {r.period.slice(0, 4)} 年前三季度　
+            {s.name} · {r.period.slice(0, 4)} 年{period?.[0]}　
           </b>
           {info ? (
             <>
@@ -204,7 +212,7 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
             href={original.url}
           >
             <FileText size={15} />
-            核对季报原文
+            核对报告原文
           </a>
         )}
       </div>
@@ -222,7 +230,7 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
                   <th>{r.period}</th>
                   <th>{r.previous}</th>
                   <th>同比</th>
-                  <th>本期公告日</th>
+                  <th>公告日 · 本期 / 同期</th>
                 </tr>
               </thead>
               <tbody>
@@ -239,14 +247,19 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
                     <td className={tone(yoy(cur[k], old[k]))}>
                       {change(cur[k], old[k])}
                     </td>
-                    <td className="muted">{cur.published[stmt] || "—"}</td>
+                    <td className="muted">
+                      {cur.published[stmt] || "—"}
+                      <div className="hint f12">
+                        {old.published[stmt] || "—"}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="note mt12">
-            来源为东方财富报表摘要。仅用公告日早于研究日的记录。数据源仅提供当前保留的版本，后续修订的旧期数值不向前填入。负基数以变化方向表示。
+            来源为东方财富报表摘要。仅用公告日早于研究日的记录。历史回放只取当时可见的版本，缺失原版时保留空值。负基数以变化方向表示。
           </p>
         </div>
         <div className="card pad">
@@ -259,9 +272,16 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
               ["市盈率 TTM", s.pe != null && s.pe <= 0 ? "亏损" : fmt(s.pe)],
               ["同行市盈率中位数", fmt(median)],
               ["市净率", fmt(s.pb)],
-              ["现金流 / 归母净利润", fmt(s.cashRatio)],
               [
-                "同行营业总收入前",
+                "现金流 / 归母净利润",
+                fmt(
+                  cur.profit != null && cur.profit > 0 && cur.cash != null
+                    ? cur.cash / cur.profit
+                    : null,
+                ),
+              ],
+              [
+                "同行营收前 · " + (w.d.finance?.period || r.period),
                 s.revenueRank != null ? fmt(s.revenueRank, 1) + "%" : "—",
               ],
             ] as const
@@ -320,7 +340,10 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
           <div className="row gap16 wrap note">
             {r.annual.map((n, i) => (
               <span key={i}>
-                {names[i]}　{fmt(n)}
+                {names[i]}　{fmt(n)}{" "}
+                <span className="block hint">
+                  公告日　{r.annualPublished?.[i] || "—"}
+                </span>
               </span>
             ))}
           </div>

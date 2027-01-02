@@ -24,23 +24,26 @@ def _load(modified):
         df = db.read_parquet(str(PATH)).df().rename(columns=COLUMNS)
     for key in ["published", "period"]:
         df[key] = df[key].dt.strftime("%Y-%m-%d")
-    return df
+    return df.sort_values("published", kind="stable")
 
 
 def available(d):
     if not PATH.exists():
         return None
     raw = _load(PATH.stat().st_mtime_ns)
-    return raw[(raw.published < d) & (raw.period < d)]
+    visible = raw[(raw.published < d) & (raw.period < d)]
+    return visible.drop_duplicates(["code", "statement", "period"], keep="last")
 
 
 def periods(d):
-    # 当前接入年报现金流及可用的两期同季报表。
+    # 全池统一报告期，用于横截面选股和多股比较。
     df = available(d)
     if df is None or df.empty:
         return None
     current = df.loc[df.statement == "INCOME", "period"].max()
-    annual = df.loc[df.period.str.endswith("-12-31"), "period"].max()
+    annual = df.loc[
+        (df.statement == "CASHFLOW") & df.period.str.endswith("-12-31"), "period"
+    ].max()
     if not isinstance(current, str) or not isinstance(annual, str):
         return None
     return dict(
@@ -84,6 +87,12 @@ def detail(d, code):
         return None
     df = available(d)
     rows = df[df.code == code]
+    # 披露季内公司进度不同，个股页保留该公司已经公布的最近一期。
+    available_periods = rows.loc[rows.period <= info["period"], "period"]
+    if not available_periods.empty:
+        current = available_periods.max()
+        info["period"] = current
+        info["previous"] = str(int(current[:4]) - 1) + current[4:]
 
     def values(period):
         period_rows = rows[rows.period == period]
@@ -101,6 +110,10 @@ def detail(d, code):
         current=values(info["period"]),
         prior=values(info["previous"]),
         annual=[values(f"{year}-12-31")["cash"] for year in info["years"]],
+        annualPublished=[
+            values(f"{year}-12-31")["published"].get("CASHFLOW")
+            for year in info["years"]
+        ],
     )
 
 

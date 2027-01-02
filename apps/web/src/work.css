@@ -452,3 +452,109 @@ input[type="checkbox"] {
 .filing:hover {
   color: var(--p);
 }
+
+.orGroup {
+  border: 1px solid #d6e2fa;
+  border-radius: 9px;
+  padding: 3px;
+  background: #f7faff;
+}
+.orGroup .chip.active {
+  border-color: transparent;
+  background: #eaf1ff;
+  height: 27px;
+}
+.modelButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #2757db;
+  font-weight: 560;
+  font-size: 14px;
+  white-space: nowrap;
+  background: var(--pale);
+  padding: 0 14px;
+  border-radius: 8px;
+  height: 39px;
+}
+.modelButton:hover {
+  background: #dce9ff;
+}
+.compactAsk .modelButton {
+  height: 34px;
+  font-size: 13px;
+}
+.planText {
+  padding: 15px 17px;
+  border-left: 3px solid #4b7bfc;
+  color: #234376;
+  line-height: 2;
+  background: #f1f6ff;
+  border-radius: 6px;
+}
+.modelText {
+  white-space: pre-line;
+  line-height: 1.95;
+  color: #243957;
+  background: #f3f7ff;
+  border-radius: 10px;
+  padding: 16px;
+}
+.factRow {
+  display: flex;
+  gap: 12px;
+  color: var(--sub);
+  line-height: 1.7;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.factRow b {
+  color: var(--p);
+}
+.spin {
+  animation: turn 1.5s infinite linear;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 680px) {
+  .bigask:has(.modelButton) {
+    display: grid;
+    grid-template-columns: 22px 1fr auto;
+    height: auto;
+    padding: 10px;
+    row-gap: 9px;
+  }
+  .bigask:has(.modelButton) input {
+    grid-column: span 2;
+  }
+  .modelButton {
+    grid-column: span 2;
+    height: 34px;
+    font-size: 13px;
+  }
+}
+
+.boardSummary {
+  margin: 0 22px 13px;
+  padding: 10px 14px;
+  background: #f4f7ff;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #3a4961;
+}
+.boardSummary b {
+  color: #2456cf;
+  font-variant-numeric: tabular-nums;
+}
+
+.evidenceLine {
+  font-size: 13px;
+  color: #546888;
+  line-height: 1.7;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #d8e3f7;
+}

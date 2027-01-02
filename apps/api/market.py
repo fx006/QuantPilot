@@ -149,7 +149,7 @@ def stages(close):
 def records(frame):
     return json.loads(
         frame.replace([np.inf, -np.inf], np.nan).to_json(
-            orient="records", double_precision=9, force_ascii=False
+            orient="records", double_precision=15, force_ascii=False
         )
     )
 
@@ -448,7 +448,7 @@ class History:
                     date=d,
                     close=close,
                     r1=float(change),
-                    factor=float(path.iat[-1, 0]),
+                    factor=round(float(path.iat[-1, 0]), 15),
                     stage=stage,
                 )
             )

@@ -28,7 +28,7 @@ import {
   Method,
   results,
   summary,
-  explain,
+  changeReason,
   difference,
   observeLine,
   sinceResearch,
@@ -130,7 +130,10 @@ export function Compare({ w }: Props) {
                       ? [
                           "市盈率 TTM",
                           "市净率",
-                          "前三季度归母净利润同比",
+                          (w.demo
+                            ? "前三季度"
+                            : (w.d.finance?.period ?? "本期")) +
+                            " 归母净利润同比",
                           "经营现金流 / 归母净利",
                           (w.d.finance?.years.at(-1) || "2025") +
                             " 年经营现金流",
@@ -211,12 +214,15 @@ function Follow({ w, item }: Props & { item: Saved }) {
   >([]);
   const [failedLoad, setFailedLoad] = useState(false);
   const [view, setView] = useState(0);
+  const [limit, show] = useState(100);
   const dates = w.options
     .filter((d) => d > item.date && d <= w.d.date)
     .slice(0, 5);
   useEffect(() => {
     let alive = true;
     setSteps([]);
+    setView(0);
+    show(100);
     getDay(item.date).then((d) => alive && setStart(d));
     setFailedLoad(false);
     if (item.watch && dates.length)
@@ -330,15 +336,15 @@ function Follow({ w, item }: Props & { item: Saved }) {
                 </tr>
               </thead>
               <tbody>
-                {list.slice(0, 100).map((s) => {
+                {list.slice(0, limit).map((s) => {
                   const x = names.get(s.code),
                     y = w.map.get(s.code),
                     added = diff.added.includes(s),
                     removed = diff.removed.includes(s);
-                  const fail = added ? x : y;
-                  const reason = fail
-                    ? explain(fail, q, w.demo).find((r) => r.pass !== true)
-                    : null;
+                  const reason =
+                    added || removed
+                      ? changeReason(x, y, q, w.demo)
+                      : "符合研究条件";
                   return (
                     <tr key={s.code}>
                       <td className="left">
@@ -355,19 +361,14 @@ function Follow({ w, item }: Props & { item: Saved }) {
                       </td>
                       <td>{x?.trend ?? "—"}</td>
                       <td>{y?.trend ?? "—"}</td>
-                      <td>
-                        {!fail
-                          ? "当日无记录"
-                          : reason && !current && (added || removed)
-                            ? (added ? "原先" : "当前") +
-                              "未满足 " +
-                              reason.label +
-                              " · " +
-                              (typeof reason.value === "number"
-                                ? fmt(reason.value)
-                                : (reason.value ?? "资料不足")) +
-                              reason.unit
-                            : "符合研究条件"}
+                      <td
+                        style={{
+                          whiteSpace: "normal",
+                          lineHeight: 1.7,
+                          maxWidth: 390,
+                        }}
+                      >
+                        {reason}
                       </td>
                     </tr>
                   );
@@ -375,8 +376,10 @@ function Follow({ w, item }: Props & { item: Saved }) {
               </tbody>
             </table>
           </div>
-          {list.length > 100 && (
-            <p className="pad note">展示前 100 只，完整名单可在选股页查看。</p>
+          {list.length > limit && (
+            <button className="link pad" onClick={() => show(limit + 100)}>
+              查看更多公司（还有 {list.length - limit} 只）
+            </button>
           )}
         </div>
       </>

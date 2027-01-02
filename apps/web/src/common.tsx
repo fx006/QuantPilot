@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   Search,
   Check,
+  Sparkles,
 } from "lucide-react";
 import {
   Bar,
@@ -21,6 +22,7 @@ import {
   signed,
   tone,
   namedCompanies,
+  peerReference,
   parseQuestion,
   summary,
   results,
@@ -49,6 +51,8 @@ export type Save = {
   prices: Record<string, number>;
 };
 export type Dates = {
+  reportsVersion?: string;
+  assistant?: { available: boolean; name: string };
   history: string[];
   recent: string[];
   demo: string[];
@@ -62,6 +66,9 @@ export function windowFor(d: string, dates: Dates) {
       : "history";
 }
 const cache = new Map<string, Promise<Day>>();
+export function clearReportCache() {
+  cache.clear();
+}
 export function getDay(d: string) {
   if (!cache.has(d))
     cache.set(
@@ -274,23 +281,10 @@ export function useWork(
       setCandidates({ stocks: named, text });
       return open("chooseCompany");
     }
-    if (named.length === 1) return study(named[0].code, text);
-    if (
-      /同行|同业/.test(text) &&
-      /现金流/.test(text) &&
-      stock.sector &&
-      (demo || d.finance)
-    ) {
-      reset({
-        ...fresh(demo),
-        industry: stock.sector,
-        text,
-        rules: [{ key: "positive", op: "=", value: "是" }],
-      });
-      go("screen");
-      return;
-    }
-    if (/(?:^|\D)\d{6}(?!\d)|QP\d{3}/i.test(text))
+    const byPeer =
+      named.length === 1 && !!peerReference(text, named[0]).peerScope;
+    if (named.length === 1 && !byPeer) return study(named[0].code, text);
+    if (!byPeer && /(?:^|\D)\d{6}(?!\d)|QP\d{3}/i.test(text))
       return setTip("当前日期未找到这个代码，请核对公司或切换数据集");
     if (
       /为什么|为何|异动|情景|利润|回款|概率榜|模型|三日盈利|今天.*(?:上涨|下跌)/.test(
@@ -308,6 +302,7 @@ export function useWork(
       base,
       picked.map((s) => s.code),
       ordered.map((s) => s.code),
+      named[0] ?? map.get(active),
     );
     if (parsed.ignored.length || !parsed.query) {
       setUnparsed({
@@ -490,6 +485,18 @@ export function Ask({
             set(e.target.value);
           }}
         />
+        {w.dates.assistant?.available && (
+          <button
+            type="button"
+            className="modelButton"
+            title="本机生成结构化条件预览"
+            disabled={!value.trim()}
+            onClick={() => w.open("intent", value.trim())}
+          >
+            <Sparkles size={15} />
+            模型理解
+          </button>
+        )}
         <button className="btn primary">
           {label}
           <ArrowUpRight size={17} />

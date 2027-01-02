@@ -414,7 +414,15 @@ export function Stock({ w }: Props) {
                 <Ai />
                 {s.name} · {s.stage}
               </h2>
-              <Link onClick={() => w.open("stage")}>判定依据</Link>
+              <div className="row gap16">
+                {w.dates.assistant?.available && (
+                  <button className="link" onClick={() => w.open("explain")}>
+                    <Sparkles size={15} />
+                    模型解读
+                  </button>
+                )}
+                <Link onClick={() => w.open("stage")}>判定依据</Link>
+              </div>
             </div>
             {w.stockQuestion && (
               <div className="decision">

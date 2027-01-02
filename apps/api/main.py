@@ -11,9 +11,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import example, market, reports
+from . import assistant, example, market, reports
 import httpx
 from tools.prepare import FILES
+from tools.import_reports import collect
 from tools.update_market import RECENT, SHANGHAI, update
 
 
@@ -35,10 +36,18 @@ def refresh():
         if through > last:
             # 发布完成后替换整个数据集，正在查看的请求继续使用原对象。
             recent = market.History(RECENT)
-        status.update(message=f"已核对至 {through} 收盘")
+        price_message = f"行情已核对至 {through} 收盘"
     except Exception as error:
         logging.exception("盘后更新未完成")
-        status.update(message=f"更新未完成，仍可使用原数据。{error}")
+        price_message = f"行情更新未完成，保留原数据。{error}"
+    try:
+        added = collect(lambda msg: status.update(message=msg))
+        if added:
+            market.History.day.cache_clear()
+        status.update(message=f"{price_message} · 财报新增 {added} 条")
+    except Exception as error:
+        logging.exception("财报更新未完成")
+        status.update(message=f"{price_message} · 财报保留上次结果。{error}")
     finally:
         status.update(running=False)
 
@@ -59,7 +68,7 @@ async def daily_check():
         now = datetime.now(SHANGHAI)
         at = now.replace(hour=18, minute=30, second=0, microsecond=0)
         due = at if now >= at else at - timedelta(days=1)
-        if recent and recent.dates[-1] < str(due.date()):
+        if recent and (recent.dates[-1] < str(due.date()) or now >= at):
             start_update()
         await asyncio.sleep((due + timedelta(days=1) - now).total_seconds())
 
@@ -72,7 +81,8 @@ async def lifespan(app: FastAPI):
         clock.cancel()
 
 
-app = FastAPI(title="QuantPilot", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="QuantPilot", version="0.4.0", lifespan=lifespan)
+app.include_router(assistant.router)
 app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=3)
 
 
@@ -83,6 +93,10 @@ def dates():
         "recent": recent.dates if recent else [],
         "demo": example.DATES,
         "update": dict(status),
+        "assistant": assistant.status(),
+        "reportsVersion": str(reports.PATH.stat().st_mtime_ns)
+        if reports.PATH.exists()
+        else "",
     }
 
 

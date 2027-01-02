@@ -30,6 +30,29 @@ def save(path: Path, df):
     temp.replace(path)
 
 
+def reconcile(day):
+    """只缓存经过同日名册核对的日线。上次留下的残缺文件也在这里补齐。"""
+    roster = read(bs.query_all_stock(day))
+    ordinary = roster.code.str.match(r"^(sh[.](60|688)|sz[.](00|30))")
+    active = set(roster.loc[ordinary & roster.tradeStatus.astype(str).eq("1"), "code"])
+    listed = set(roster.code)
+    path = RAW / f"{day}.csv"
+
+    def complete(bars):
+        return (
+            bars.date.eq(day).all()
+            and bars.code.is_unique
+            and active <= set(bars.code) <= listed
+        )
+
+    if not path.exists() or not complete(pd.read_csv(path)):
+        bars = read(bs.query_daily_history_k_AStock(day))
+        if not complete(bars):
+            raise ValueError(f"{day} 日线与名册不齐，保留上次行情")
+        save(path, bars)
+    save(RAW / f"roster-{day}.csv", roster)
+
+
 def update(last="", notify=print):
     RAW.mkdir(parents=True, exist_ok=True)
     now = datetime.now(SHANGHAI)
@@ -50,13 +73,10 @@ def update(last="", notify=print):
         latest = days[-1]
         if latest <= last:
             return last
-        todo = [d for d in days if not (RAW / f"{d}.csv").exists()]
-        for n, d in enumerate(reversed(todo), 1):
-            notify(f"补充日线 {d} · {n}/{len(todo)}")
-            frame = read(bs.query_daily_history_k_AStock(d))
-            if not frame.date.eq(d).all() or not frame.code.is_unique:
-                raise ValueError(f"日线日期或证券重复，请核对 {d}")
-            save(RAW / f"{d}.csv", frame)
+        pending = [d for d in days if d > last or not (RAW / f"{d}.csv").exists()]
+        for n, d in enumerate(pending, 1):
+            notify(f"核对日线和名册 {d} · {n}/{len(pending)}")
+            reconcile(d)
 
         # 按周查询证监会分类。历史计算仍以来源返回的 updateDate 为准。
         weekly = {}
@@ -73,14 +93,7 @@ def update(last="", notify=print):
                 raise ValueError("行业资料晚于研究日")
             save(path, group)
 
-        notify("更新证券名册和指数")
-        roster = read(bs.query_all_stock(latest))
-        bars = pd.read_csv(RAW / f"{latest}.csv")
-        ordinary = roster.code.str.match(r"^(sh[.](60|688)|sz[.](00|30))")
-        active = roster.loc[ordinary & roster.tradeStatus.astype(str).eq("1"), "code"]
-        if not set(active) <= set(bars.code) or not set(bars.code) <= set(roster.code):
-            raise ValueError(f"{latest} 日线与名册不齐，保留上次行情")
-        save(RAW / f"roster-{latest}.csv", roster)
+        notify("更新指数")
         for code in INDEX:
             path = RAW / f"{code}.csv"
             old = pd.read_csv(path) if path.exists() else pd.DataFrame()

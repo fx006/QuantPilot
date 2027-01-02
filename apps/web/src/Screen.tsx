@@ -49,8 +49,14 @@ import {
   summary,
   explain,
   ruleLabel,
+  ruleGroups,
+  methodLabel,
+  withLimit,
+  limit,
   stageList,
   methodHit,
+  boardComparison,
+  changeReason,
   Security,
 } from "./research";
 import { Paths, Spark } from "./Charts";
@@ -131,19 +137,25 @@ function MethodBar({ w }: Props) {
         </div>
       </div>
       <div className="row gap16 wrap">
-        <span className="muted f13">榜单前</span>
-        <select
-          value={q.k}
-          aria-label="榜单数量"
-          onChange={(e) => w.apply({ ...q, k: +e.target.value })}
-        >
-          {[...new Set([3, 5, 10, 20, 50, q.k])]
-            .sort((a, b) => a - b)
-            .map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-        </select>
-        <span className="muted f13">名 · 原池截榜后再筛选</span>
+        {(["trend", "momentum"] as const)
+          .filter((m) => cur === m || q.methods.includes(m))
+          .map((m) => (
+            <label key={m} className="row gap6 f13 muted">
+              {methods[m]}前
+              <select
+                value={limit(q, m)}
+                aria-label={methods[m] + "榜单数量"}
+                onChange={(e) => w.apply(withLimit(q, m, +e.target.value))}
+              >
+                {[...new Set([3, 5, 10, 20, 50, limit(q, m)])]
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+              </select>
+              名
+            </label>
+          ))}
         <Link
           onClick={() => {
             w.remember();
@@ -151,7 +163,6 @@ function MethodBar({ w }: Props) {
               ...q,
               methods: ["trend", "momentum"],
               union: true,
-              rules: [],
             });
             w.setView(0);
           }}
@@ -231,7 +242,7 @@ export function Editor({ w }: Props) {
   function apply() {
     const updated = [...w.q.rules];
     if (i === undefined) updated.push(r);
-    else updated[i] = r;
+    else updated[i] = { ...r, orGroup: old?.orGroup };
     w.apply({ ...w.q, rules: updated });
   }
   return (
@@ -440,11 +451,104 @@ export function Proof({ w }: Props) {
     </Modal>
   );
 }
+export function BoardDetail({ w }: Props) {
+  const { groups } = boardComparison(w.d, w.q);
+  const [tab, setTab] = useState(w.panel.index ?? 1);
+  const [count, show] = useState(30);
+  const group = groups[tab];
+  return (
+    <Modal wide title="同池对照 · 两榜差异" close={w.close}>
+      <p className="muted f13">
+        {w.d.date}　{methodLabel(w.q, "trend")}　/　
+        {methodLabel(w.q, "momentum")}
+      </p>
+      <p className="note mt8">
+        分别截榜后应用相同筛选条件。下表比较各组中位数，选择分组可核对成员。
+      </p>
+      <div className="tablebox mt12">
+        <table>
+          <thead>
+            <tr>
+              <th className="left">分组</th>
+              <th>公司</th>
+              <th>20 日收益</th>
+              <th>20 日行业超额</th>
+              <th>成交额活跃度</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g, i) => (
+              <tr key={g.label} className={tab === i ? "selected" : ""}>
+                <td className="left">
+                  <Link
+                    onClick={() => {
+                      setTab(i);
+                      show(30);
+                    }}
+                  >
+                    {g.label}
+                  </Link>
+                </td>
+                <td>{g.rows.length} 只</td>
+                <td>{signed(g.r20)}</td>
+                <td>{signed(g.excess, 2, " pp")}</td>
+                <td>{g.activity == null ? "—" : fmt(g.activity) + " 倍"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3 className="mt20">
+        {group.label} · {group.rows.length} 只
+      </h3>
+      {group.rows.length ? (
+        <div className="tablebox mt8">
+          <table>
+            <thead>
+              <tr>
+                <th className="left">公司</th>
+                <th>行业</th>
+                <th>趋势排名</th>
+                <th>动量排名</th>
+                <th>20 日收益</th>
+                <th>行业超额</th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.rows.slice(0, count).map((s) => (
+                <tr key={s.code}>
+                  <td className="left">
+                    <SmallName w={w} s={s} />
+                  </td>
+                  <td>{sec(w.d, s)?.name ?? "—"}</td>
+                  <td>{rank(s, w.q, "trend") ?? "—"}</td>
+                  <td>{rank(s, w.q, "momentum") ?? "—"}</td>
+                  <td>{signed(s.r20)}</td>
+                  <td>{signed(s.excess, 2, " pp")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {group.rows.length > count && (
+            <button className="link mt12" onClick={() => show(count + 30)}>
+              查看更多公司
+            </button>
+          )}
+        </div>
+      ) : (
+        <Empty>当前分组没有公司</Empty>
+      )}
+    </Modal>
+  );
+}
+
 export function DiffPanel({ w }: Props) {
+  const [count, show] = useState(60);
   const same = w.panel.kind === "diff";
   const d = same ? w.d : w.previous;
   const q = same ? w.prior : w.q;
   if (!d || !q) return null;
+  const prior = new Map(d.stocks.map((s) => [s.code, s]));
   const { added, removed, kept } = difference(
     results(d, q).rows,
     w.result.rows,
@@ -463,12 +567,13 @@ export function DiffPanel({ w }: Props) {
       <div className="paper mt16">
         新进 {added.length} 只　移出 {removed.length} 只　留存 {kept.length} 只
       </div>
-      {[...added, ...removed].slice(0, 60).map((s) => {
+      {[...added, ...removed].slice(0, count).map((s) => {
         const plus = added.includes(s),
-          x = (plus ? d : w.d).stocks.find((t) => t.code === s.code);
-        const bad = x
-          ? explain(x, plus ? q : w.q, w.demo).filter((r) => !r.pass)
-          : [];
+          x = (plus ? prior : w.map).get(s.code);
+        const bad =
+          same && x
+            ? explain(x, plus ? q : w.q, w.demo).filter((r) => !r.pass)
+            : [];
         return (
           <div key={s.code} className="watchrow">
             <span className={plus ? "up" : "down"}>
@@ -476,23 +581,30 @@ export function DiffPanel({ w }: Props) {
             </span>
             <b>{s.name}</b>
             <small className="muted">
-              {bad.length
-                ? bad
-                    .map(
-                      (r) =>
-                        r.label +
-                        "，实际 " +
-                        (typeof r.value === "number"
-                          ? fmt(r.value)
-                          : (r.value ?? "未知")) +
-                        r.unit,
-                    )
-                    .join(" · ")
-                : "比较范围或样本变化"}
+              {!same
+                ? changeReason(plus ? x : s, plus ? s : x, w.q, w.demo)
+                : bad.length
+                  ? bad
+                      .map(
+                        (r) =>
+                          r.label +
+                          "，实际 " +
+                          (typeof r.value === "number"
+                            ? fmt(r.value)
+                            : (r.value ?? "未知")) +
+                          r.unit,
+                      )
+                      .join(" · ")
+                  : "比较范围或样本变化"}
             </small>
           </div>
         );
       })}
+      {added.length + removed.length > count && (
+        <button className="link mt12" onClick={() => show(count + 60)}>
+          查看更多变化（还有 {added.length + removed.length - count} 只）
+        </button>
+      )}
       {same && (
         <div className="modalactions">
           <button className="btn" onClick={() => w.apply(q, false)}>
@@ -566,6 +678,12 @@ export function Screen({ w }: Props) {
         ),
     ),
   ];
+  const boards =
+    q.methods.length === 2 &&
+    q.methods.includes("trend") &&
+    q.methods.includes("momentum")
+      ? boardComparison(d, q)
+      : null;
   const hasEvent =
     q.rules.some((r) => r.key === "event") || q.methods.includes("event");
   return (
@@ -641,7 +759,24 @@ export function Screen({ w }: Props) {
                       "当前 " + all + " 只",
                     ]}
                   />
-                  <span className="note">本地问句解析 · 以可编辑条件为准</span>
+                  <span className="note">
+                    {w.dates.assistant?.available
+                      ? "规则快筛可直接执行 · 模型理解先预览条件"
+                      : "本地问句解析 · 以可编辑条件为准"}
+                  </span>
+                  {w.dates.assistant?.available && (
+                    <button
+                      className="link push"
+                      onClick={() =>
+                        w.open(
+                          "intent",
+                          "主板或者创业板都可以，排除ST。近三个完整年度经营现金流都是正数，近20天强于同行，看看四因子趋势前100名与纯动量前80名的并集。",
+                        )
+                      }
+                    >
+                      试用组合问句 <ArrowUpRight size={14} />
+                    </button>
+                  )}
                 </div>
               </>
             ) : w.mode === 1 ? (
@@ -684,16 +819,29 @@ export function Screen({ w }: Props) {
                   固定范围 {q.subset.length} 只 <X size={14} />
                 </button>
               )}
-              {q.rules.map((r, i) => (
-                <span className="row gap6" key={i}>
-                  {i > 0 && q.logic === "or" && <small>或</small>}
-                  <button
-                    className="chip active"
-                    onClick={() => w.open("rule", undefined, i)}
+              {ruleGroups(q).map((group, i) => (
+                <span key={i} className="row gap6 wrap">
+                  {i > 0 && <small className="muted">且</small>}
+                  <span
+                    className={
+                      group.length > 1 ? "orGroup row gap6 wrap" : "row gap6"
+                    }
                   >
-                    {ruleLabel(r)}
-                    <ChevronDown size={14} />
-                  </button>
+                    {group.map((r, j) => (
+                      <span className="row gap6" key={j}>
+                        {j > 0 && <small className="blue">或</small>}
+                        <button
+                          className="chip active"
+                          onClick={() =>
+                            w.open("rule", undefined, q.rules.indexOf(r))
+                          }
+                        >
+                          {ruleLabel(r)}
+                          <ChevronDown size={14} />
+                        </button>
+                      </span>
+                    ))}
+                  </span>
                 </span>
               ))}
               {q.methods.length > 1 && (
@@ -711,10 +859,7 @@ export function Screen({ w }: Props) {
                   className="chip active"
                   onClick={() => useMethod(w, m, false)}
                 >
-                  {methods[m]}
-                  {["trend", "momentum"].includes(m)
-                    ? " · " + (q.local ? "行业" : "全市场") + "前 " + q.k
-                    : ""}
+                  {methodLabel(q, m)}
                   <X size={13} />
                 </button>
               ))}
@@ -734,7 +879,16 @@ export function Screen({ w }: Props) {
               <button
                 className="link gray"
                 onClick={() =>
-                  w.apply({ ...q, rules: [], methods: [], subset: null })
+                  w.apply({
+                    ...q,
+                    rules: [],
+                    methods: [],
+                    subset: null,
+                    logic: "and",
+                    union: false,
+                    k: 10,
+                    limits: { trend: 10, momentum: 10 },
+                  })
                 }
               >
                 清空条件
@@ -814,25 +968,61 @@ export function Screen({ w }: Props) {
               )
             )}
           </div>
-          <Seg
-            idx={w.view}
-            set={w.setView}
-            labels={[
-              <>
-                <Table2 size={15} />
-                表格
-              </>,
-              <>
-                <ChartSpline size={15} />
-                多股走势
-              </>,
-              <>
-                <ChartPie size={15} />
-                行业分布
-              </>,
-            ]}
-          />
+          <div className="row gap12 wrap">
+            {w.dates.assistant?.available && (
+              <button
+                className="btn small tinted"
+                onClick={() => w.open("explain")}
+              >
+                <Sparkles size={15} />
+                解读结果
+              </button>
+            )}
+            <Seg
+              idx={w.view}
+              set={w.setView}
+              labels={[
+                <>
+                  <Table2 size={15} />
+                  表格
+                </>,
+                <>
+                  <ChartSpline size={15} />
+                  多股走势
+                </>,
+                <>
+                  <ChartPie size={15} />
+                  行业分布
+                </>,
+              ]}
+            />
+          </div>
         </div>
+        {boards && (
+          <div className="boardSummary row wrap gap16">
+            <b>同池对照</b>
+            {boards.groups.map((g, i) => (
+              <button
+                key={g.label}
+                className="link"
+                onClick={() => w.open("boards", undefined, i)}
+              >
+                {g.label} <b>{g.rows.length}</b> <ArrowUpRight size={13} />
+              </button>
+            ))}
+            <span className="muted">在各自原榜截取名额后应用当前条件</span>
+            <button
+              className="link push"
+              onClick={() => w.apply({ ...q, union: !q.union })}
+            >
+              查看{q.union ? "交集" : "并集"} ·{" "}
+              {q.union
+                ? boards.both
+                : boards.both + boards.trendOnly + boards.momentumOnly}{" "}
+              只
+            </button>
+          </div>
+        )}
         {!all ? (
           <Empty>
             <h3>当前条件没有匹配公司</h3>

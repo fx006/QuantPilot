@@ -173,6 +173,7 @@ export type Key =
   | "amount"
   | "st";
 export type Clause = {
+  orGroup?: number;
   key: Key;
   op: "≥" | "≤" | "=" | ">" | "<";
   value: number | string;
@@ -184,6 +185,7 @@ export type Query = {
   methods: Method[];
   union: boolean;
   k: number;
+  limits?: Record<BoardMethod, number>;
   industry: string;
   local: boolean;
   subset: string[] | null;
@@ -244,6 +246,7 @@ export function fresh(demo: boolean): Query {
     methods: [],
     union: false,
     k: 10,
+    limits: { trend: 10, momentum: 10 },
     industry: "",
     local: false,
     subset: null,
@@ -324,6 +327,61 @@ export function hit(s: Security, r: Clause, demo: boolean): Truth {
           ? v < r.value
           : v === r.value;
 }
+export type BoardMethod = "trend" | "momentum";
+export function isBoard(m: Method): m is BoardMethod {
+  return m === "trend" || m === "momentum";
+}
+// 旧保存记录只有 k。新记录始终分别保存两张榜单的截取范围。
+export function limit(q: Query, m: BoardMethod) {
+  return q.limits?.[m] ?? q.k;
+}
+export function withLimit(q: Query, m: BoardMethod, n: number): Query {
+  const limits = {
+    trend: limit(q, "trend"),
+    momentum: limit(q, "momentum"),
+    [m]: n,
+  };
+  return { ...q, limits, k: q.methods.length === 1 ? n : q.k };
+}
+export function methodLabel(q: Query, m: Method) {
+  return (
+    methods[m] +
+    (isBoard(m)
+      ? " · " + (q.local ? "行业" : "全市场") + "前 " + limit(q, m)
+      : "")
+  );
+}
+
+// 组内满足任一项，组间须全部满足。旧的“任意满足”相当于只有一个组。
+export function ruleGroups(q: Pick<Query, "logic" | "rules">): Clause[][] {
+  if (q.logic === "or") return q.rules.length ? [q.rules] : [];
+  const grouped = new Map<number, Clause[]>();
+  q.rules.forEach((r, i) => {
+    const id = r.orGroup ?? -(i + 1);
+    if (!grouped.has(id)) grouped.set(id, []);
+    grouped.get(id)!.push(r);
+  });
+  return [...grouped.values()];
+}
+export function flattenGroups(groups: Clause[][]) {
+  return groups.flatMap((group, i) =>
+    group.map((r) => {
+      const { orGroup, ...leaf } = r;
+      return group.length > 1 ? { ...leaf, orGroup: i + 1 } : leaf;
+    }),
+  );
+}
+const groupLabel = (group: Clause[]) =>
+  group.length === 1
+    ? ruleLabel(group[0])
+    : "（" + group.map(ruleLabel).join(" 或 ") + "）";
+function matchesGroup(s: Security, group: Clause[], demo: boolean) {
+  return combine(
+    group.map((rule) => hit(s, rule, demo)),
+    true,
+  );
+}
+
 export function methodHit(
   s: Security,
   m: Method,
@@ -332,7 +390,7 @@ export function methodHit(
 ): Truth {
   if (m === "trend" || m === "momentum") {
     const n = rank(s, q, m);
-    return n == null ? null : n <= q.k;
+    return n == null ? null : n <= limit(q, m);
   }
   if (m === "panic") return s.r5 == null || s.volRatio == null ? null : s.panic;
   return hit(
@@ -360,6 +418,7 @@ export type Sort =
   | "pe";
 export function results(d: Day, q: Query) {
   const demo = simulated(d);
+  const groups = ruleGroups(q);
   let unknown = 0,
     total = 0;
   const rows: Security[] = [];
@@ -371,8 +430,8 @@ export function results(d: Day, q: Query) {
     const result = combine(
       [
         combine(
-          q.rules.map((r) => hit(s, r, demo)),
-          q.logic === "or",
+          groups.map((group) => matchesGroup(s, group, demo)),
+          false,
         ),
         combine(
           q.methods.map((m) => methodHit(s, m, q, demo)),
@@ -399,6 +458,41 @@ export function results(d: Day, q: Query) {
     !q.local && q.industry ? rows.filter((s) => s.sector === q.industry) : rows;
   return { rows: filtered, base: rows.length, ord, unknown, total };
 }
+function median(values: Num[]) {
+  const data = values
+    .filter((n): n is number => n != null)
+    .sort((a, b) => a - b);
+  const i = Math.floor(data.length / 2);
+  return data.length === 0
+    ? null
+    : data.length % 2
+      ? data[i]
+      : (data[i - 1] + data[i]) / 2;
+}
+
+export function boardComparison(d: Day, q: Query) {
+  const base = results(d, { ...q, methods: [] }).rows;
+  const trend = base.filter((s) => methodHit(s, "trend", q, simulated(d)));
+  const momentum = base.filter((s) =>
+    methodHit(s, "momentum", q, simulated(d)),
+  );
+  const { added, removed, kept } = difference(trend, momentum);
+  const groups = [removed, kept, added].map((rows, i) => ({
+    label: ["仅趋势", "两榜都有", "仅动量"][i],
+    rows: sorted(rows, q, i === 2 ? "momentum" : "trend", true),
+    r20: median(rows.map((s) => s.r20)),
+    excess: median(rows.map((s) => s.excess)),
+    activity: median(rows.map((s) => s.activity)),
+  }));
+  return {
+    groups,
+    trend: trend.length,
+    momentum: momentum.length,
+    both: kept.length,
+    trendOnly: removed.length,
+    momentumOnly: added.length,
+  };
+}
 export function sorted(list: Security[], q: Query, key: Sort, asc: boolean) {
   if (key === "original") return list;
   const val = (s: Security) =>
@@ -411,14 +505,26 @@ export function sorted(list: Security[], q: Query, key: Sort, asc: boolean) {
 }
 export function explain(s: Security, q: Query, demo: boolean) {
   return [
-    ...q.rules.map((r) => ({
-      label: ruleLabel(r),
-      pass: hit(s, r, demo),
-      value: underlying(s, r),
-      unit: fields[r.key][2],
+    ...ruleGroups(q).map((group) => ({
+      label: groupLabel(group),
+      pass: matchesGroup(s, group, demo),
+      value:
+        group.length === 1
+          ? underlying(s, group[0])
+          : group
+              .map(
+                (r) =>
+                  fields[r.key][1] +
+                  " " +
+                  (underlying(s, r) ?? "—") +
+                  fields[r.key][2],
+              )
+              .filter((v, i, a) => a.indexOf(v) === i)
+              .join(" · "),
+      unit: group.length === 1 ? fields[group[0].key][2] : "",
     })),
     ...q.methods.map((m) => ({
-      label: methods[m],
+      label: methodLabel(q, m),
       pass: methodHit(s, m, q, demo),
       value:
         m === "trend" || m === "momentum"
@@ -510,7 +616,89 @@ const periodPattern = new RegExp(
 );
 
 /** 只消费完整匹配的表达式。未知片段交给用户选择是否略过。 */
+export function peerReference(text: string, subject?: Security) {
+  const scopeText = subject
+    ? text
+        .replace(subject.name, "这家公司")
+        .replace(subject.code, "这家公司")
+        .replace(codeText(subject.code), "这家公司")
+    : text;
+  const peerScope = scopeText.match(
+    /(?:只在|仅在|只看|限定在|在|把|筛选)?(?:这家公司|该公司|当前公司|它)?的?(?:同行|同业)(?:内|中|里|范围内)(?:筛选|选股)?|(?:只看|只在|仅在)(?:这家公司|该公司|当前公司|它)?的?(?:同行|同业)/,
+  );
+  return { scopeText, peerScope };
+}
+export type Parsed = { query: Query | null; ignored: string[] };
 export function parseQuestion(
+  text: string,
+  d: Day,
+  base: Query,
+  checked: string[],
+  all: string[],
+  subject?: Security,
+): Parsed {
+  let content = text.normalize("NFKC").replace(/\s+/g, "");
+  // “跑赢同行”描述比较基准，只有明确指定同行集合才收窄研究范围。
+  const { scopeText, peerScope } = peerReference(content, subject);
+  if (
+    peerScope &&
+    !scopeText.slice(0, peerScope.index).endsWith("跑赢") &&
+    !scopeText.slice(0, peerScope.index).endsWith("跑输")
+  ) {
+    if (!subject?.sector)
+      return { query: null, ignored: ["未找到可用的同行范围"] };
+    content = scopeText.replace(peerScope[0], "");
+  } else if (peerScope)
+    return { query: null, ignored: ["请区分跑赢同行与限定同行范围"] };
+
+  const ors: Clause[][] = [];
+  // 本地快筛仅接受可明确分隔的“或”组。更复杂的语序交给意图模型预览。
+  if (content.includes("或")) {
+    const parts = content.split(/[,;、]|并且|而且|且/);
+    for (let i = 0; i < parts.length; i++) {
+      if (!parts[i].includes("或")) continue;
+      const part = parts[i].replace(/^\(([^()]+)\)$/, "$1");
+      const options = part
+        .split(/或者|或是|或/)
+        .map((t) => parseSimple(t, d, fresh(simulated(d)), [], []));
+      if (
+        options.some(
+          (o) =>
+            !o.query ||
+            o.ignored.length ||
+            o.query.industry ||
+            o.query.rules.length + o.query.methods.length !== 1,
+        )
+      )
+        return { query: null, ignored: ["请确认分组：" + parts[i]] };
+      if (options.every((o) => o.query!.rules.length === 1)) {
+        ors.push(options.map((o) => o.query!.rules[0]));
+        parts[i] = "";
+      } else if (options.every((o) => o.query!.methods.length === 1)) {
+        parts[i] = part.replace(/或者|或是|或/g, "和") + "并集";
+      } else
+        return { query: null, ignored: ["条件和策略的或关系需要明确分组"] };
+    }
+    content = parts.join(",");
+  }
+  const parsed = parseSimple(content, d, base, checked, all);
+  const query =
+    parsed.query ??
+    (ors.length || peerScope ? { ...fresh(simulated(d)), rules: [] } : null);
+  if (!query) return parsed;
+  if (peerScope) {
+    query.industry = subject!.sector!;
+    query.local = false;
+  }
+  if (ors.length) {
+    query.rules = flattenGroups([...ors, ...ruleGroups(query)]);
+    query.logic = "and";
+  }
+  query.text = text;
+  return { query, ignored: parsed.ignored };
+}
+
+function parseSimple(
   text: string,
   d: Day,
   base: Query,
@@ -540,8 +728,7 @@ export function parseQuestion(
     q.rules.push(clause(key, value, op));
     found = true;
   };
-  if (/或者|或是|或/.test(normalized)) q.logic = "or";
-  if (/并集|或/.test(normalized)) q.union = true;
+  if (normalized.includes("并集")) q.union = true;
   if (/交集/.test(normalized)) q.union = false;
   if (/勾选|已选/.test(normalized)) {
     q.subset = checked;
@@ -688,14 +875,13 @@ export function parseQuestion(
         ? Number(({ 十: 10, 五: 5, 三: 3 } as Record<string, number>)[n] || n)
         : undefined;
       if (k !== undefined && k <= 0) return reject(m);
-      if (k) q.k = k;
-      q.methods.push(
-        name.includes("动量")
-          ? "momentum"
-          : name === "恐慌回升"
-            ? "panic"
-            : "trend",
-      );
+      const method = name.includes("动量")
+        ? "momentum"
+        : name === "恐慌回升"
+          ? "panic"
+          : "trend";
+      q.methods.push(method);
+      if (k && isBoard(method)) Object.assign(q, withLimit(q, method, k));
       found = true;
       return " ";
     },
@@ -743,13 +929,8 @@ export function toQuery(
 export function summary(q: Query) {
   return (
     [
-      q.rules.map(ruleLabel).join(q.logic === "or" ? " 或 " : " 且 "),
-      q.methods
-        .map(
-          (m) =>
-            methods[m] + (["trend", "momentum"].includes(m) ? "前 " + q.k : ""),
-        )
-        .join(q.union ? " ∪ " : " ∩ "),
+      ruleGroups(q).map(groupLabel).join(" 且 "),
+      q.methods.map((m) => methodLabel(q, m)).join(q.union ? " ∪ " : " ∩ "),
     ]
       .filter(Boolean)
       .join(" · ") || "全部股票"
@@ -777,7 +958,10 @@ export function sinceResearch(
   else if (start.factor == null && current.factor == null)
     multiple = current.close / start.close;
   else return null;
-  return { close: start.close * multiple, change: (multiple - 1) * 100 };
+  const close = start.close * multiple;
+  return Math.abs(close - start.close) < 1e-8
+    ? { close: start.close, change: 0 }
+    : { close, change: (multiple - 1) * 100 };
 }
 
 export function observeLine(
@@ -788,20 +972,21 @@ export function observeLine(
   const relative = sinceResearch(start, current);
   if (!relative) return null;
   const { close, change } = relative;
-  const above = close > watch.high,
-    broken = close <= watch.low;
+  // 同一条线的等值口径用于触发、判读和距离文案，忽略复权因子序列化尾差。
+  const equal = (line: number) => Math.abs(close - line) < 1e-8;
+  const above = close > watch.high && !equal(watch.high),
+    broken = close < watch.low || equal(watch.low);
   const highName = start.stage === "上行回调" ? "原 MA5" : "前高";
   const lowName = start.stage === "上行回调" ? "原 MA20" : "前低";
   const line = broken ? watch.low : watch.high;
   const margin = close - line;
-  const distance =
-    Math.abs(margin) < 1e-8
-      ? "等于" + (broken ? lowName : highName)
-      : (margin > 0 ? "高于" : "低于") +
-        (broken ? lowName : highName) +
-        " " +
-        fmt(Math.abs(margin)) +
-        " 元";
+  const distance = equal(line)
+    ? "等于" + (broken ? lowName : highName)
+    : (margin > 0 ? "高于" : "低于") +
+      (broken ? lowName : highName) +
+      " " +
+      fmt(Math.abs(margin)) +
+      " 元";
   let label = broken ? "失守下沿" : above ? "突破上沿" : "区间内";
   if (start.stage === "上行回调")
     label = broken ? "走弱" : above ? "走强" : "震荡";
@@ -828,4 +1013,32 @@ export function comparePeriod(rows: Security[], days: 5 | 20) {
     value,
     excess: best ? (days === 5 ? best.excess5 : best.excess) : null,
   };
+}
+
+// 只列真正跨过门槛的条件。并集中的另一张榜可能两天都没入选。
+export function changeReason(
+  before: Security | undefined,
+  after: Security | undefined,
+  q: Query,
+  demo: boolean,
+) {
+  if (!before || !after) return "当期缺少证券记录";
+  const a = explain(before, q, demo),
+    b = explain(after, q, demo);
+  const reason = a.flatMap((old, i) => {
+    const next = b[i];
+    if (old.pass === next.pass) return [];
+    const value = (r: typeof old) =>
+      r.pass === null
+        ? "资料不足"
+        : r.value == null
+          ? r.pass
+            ? "命中"
+            : "未命中"
+          : typeof r.value === "number"
+            ? (Number.isInteger(r.value) ? r.value : fmt(r.value)) + r.unit
+            : r.value;
+    return [old.label + "　" + value(old) + " → " + value(next)];
+  });
+  return reason.join(" · ") || "比较范围或成员变化";
 }

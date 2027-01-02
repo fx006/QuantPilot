@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Bell, Search, Database, Check, ChevronRight } from "lucide-react";
-import { Day, fresh, summary, signed, fmt, sec } from "./research";
+import { Day, fresh, summary, methodLabel, signed, fmt, sec } from "./research";
 import {
   useWork,
+  clearReportCache,
   Dates,
   windowFor,
   nav,
@@ -17,10 +18,11 @@ import {
   Empty,
 } from "./common";
 import { Market, SectorPage, Strength } from "./Market";
-import { Scope, Screen, Editor, Proof, DiffPanel } from "./Screen";
+import { Scope, Screen, Editor, Proof, DiffPanel, BoardDetail } from "./Screen";
 import { Stock, Pair } from "./Stock";
 import { Compare, Lab, Tracking } from "./Workspace";
 import { Chart } from "./Charts";
+import { AssistantPanel } from "./Assistant";
 import "./base.css";
 import "./work.css";
 
@@ -69,6 +71,9 @@ function Panels({ w }: Props) {
     </>
   );
   if (!kind) return null;
+  if (kind === "intent" || kind === "explain")
+    return <AssistantPanel key={kind + w.d.date} w={w} />;
+  if (kind === "boards") return <BoardDetail w={w} />;
   if (kind === "scope") return <Scope w={w} />;
   if (kind === "rule") return <Editor w={w} />;
   if (kind === "proof") return <Proof w={w} />;
@@ -184,7 +189,7 @@ function Panels({ w }: Props) {
               <div className="note">
                 {sync.message ||
                   (sync.auto
-                    ? "本地服务运行时，每日 18:30 检查，启动后补查。"
+                    ? "本地服务运行时，每日 18:30 检查行情和财报，启动后补查。"
                     : "自动更新已关闭")}
               </div>
             </div>
@@ -293,7 +298,13 @@ function Panels({ w }: Props) {
       );
     case "fixed":
     case "save": {
-      const title = name.trim() || summary(w.q).slice(0, 30);
+      const title =
+        name.trim() ||
+        (w.q.methods.length
+          ? w.q.methods
+              .map((m) => methodLabel(w.q, m))
+              .join(w.q.union ? " ∪ " : " ∩ ")
+          : summary(w.q));
       return modal(
         "保存研究",
         <>
@@ -585,6 +596,7 @@ function App() {
     });
     if (!response.ok) throw new Error("交易日历读取失败");
     const ds: Dates = await response.json();
+    if (dates && ds.reportsVersion !== dates.reportsVersion) clearReportCache();
     setDates(ds);
     setError(false);
     setDateIfNeeded(ds);
@@ -609,7 +621,7 @@ function App() {
       dates.update.running ? 2000 : 60000,
     );
     return () => clearInterval(poll);
-  }, [dates?.update.running]);
+  }, [dates?.update.running, dates?.reportsVersion]);
   useEffect(() => {
     let live = true;
     if (date)
@@ -626,7 +638,7 @@ function App() {
     return () => {
       live = false;
     };
-  }, [date]);
+  }, [date, dates?.reportsVersion]);
   if (error)
     return (
       <Empty>
