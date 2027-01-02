@@ -47,3 +47,23 @@ class ResearchTests(unittest.TestCase):
                 / pd.Series([b["volume"] for b in bars[-6:-1]]).median(),
                 leader["volRatio"],
             )
+
+    def test_forward_fixes_members_and_uses_peer_median(self):
+        data = History.__new__(History)
+        data.days = ["T", "T1", "T2", "T3"]
+        data.chain = pd.DataFrame(
+            {"a": [1, 1.1, 1.2, 1.3], "b": [1, 0.9, 1.1, 1.1], "halt": [1, 1, 1, 1]},
+            index=data.days,
+        )
+        data.r1 = data.chain.pct_change().fillna(0)
+        data.r1.at["T1", "halt"] = float("nan")
+        data.members = lambda day: pd.DataFrame(
+            {"industry": ["A", "A" if day == "T" else "B", "A"]},
+            index=data.chain.columns,
+        )
+        after = data.forward("T", ["a", "halt"], "T3")
+        self.assertEqual(set(after), {1, 3})
+        self.assertNotIn("halt", after[1]["rows"])
+        self.assertAlmostEqual(after[1]["rows"]["a"][0], 10)
+        self.assertAlmostEqual(after[1]["rows"]["a"][1], 0)
+        self.assertAlmostEqual(after[3]["rows"]["a"][1], 10)

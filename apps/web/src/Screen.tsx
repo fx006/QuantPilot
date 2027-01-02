@@ -56,9 +56,15 @@ import {
   stageList,
   methodHit,
   boardComparison,
+  studyStocks,
   changeReason,
+  transfers,
+  retainedReason,
+  periodShift,
   Security,
 } from "./research";
+import { ForwardView, useOutcome } from "./Performance";
+import { prefs } from "./preferences";
 import { Paths, Spark } from "./Charts";
 const descriptions: Record<Method, string> = {
   trend:
@@ -122,7 +128,13 @@ function MethodBar({ w }: Props) {
       <div className="methodbox split wrap">
         <div className="grow">
           <b>{methods[cur]}</b>　
-          <span className="muted f13">{descriptions[cur]}</span>
+          <span className="muted f13">
+            {cur === "trend" && q.weights
+              ? "个人方案 · 行业强度、行业超额、距高点位置、成交额活跃度依次为 " +
+                q.weights.join("%、") +
+                "%。原版排名可在入选依据中核对。"
+              : descriptions[cur]}
+          </span>
         </div>
         <div className="row">
           <button className="btn" onClick={() => useMethod(w, cur, false)}>
@@ -162,7 +174,7 @@ function MethodBar({ w }: Props) {
             w.apply({
               ...q,
               methods: ["trend", "momentum"],
-              union: true,
+              union: q.union,
             });
             w.setView(0);
           }}
@@ -208,7 +220,10 @@ export function Scope({ w }: Props) {
             </div>
             <div className="row">
               <button
-                className="btn small"
+                className={
+                  "btn small " +
+                  (prefs.rules.scope === "全市场排名" ? "tinted" : "")
+                }
                 onClick={() =>
                   w.apply({ ...w.q, industry: s.id, local: false })
                 }
@@ -216,7 +231,10 @@ export function Scope({ w }: Props) {
                 只看{s.name}
               </button>
               <button
-                className="btn small tinted"
+                className={
+                  "btn small " +
+                  (prefs.rules.scope === "行业内重排" ? "tinted" : "")
+                }
                 onClick={() => w.apply({ ...w.q, industry: s.id, local: true })}
               >
                 行业内重排
@@ -433,15 +451,17 @@ export function Proof({ w }: Props) {
       <div className="rule" />
       <h3>同池两种方法</h3>
       <p className="mt12">
-        四因子趋势第 {rank(s, q, "trend") ?? "—"} 名，综合分{" "}
-        {fmt(score(s, q), 1)}。纯动量第 {rank(s, q, "momentum") ?? "—"} 名，20
-        日收益 {signed(s.r20)}。
+        {q.weights ? "个人趋势" : "四因子趋势"}第 {rank(s, q, "trend") ?? "—"}{" "}
+        名，综合分 {fmt(score(s, q), 1)}。
+        {q.weights && <>原版趋势第 {q.local ? s.localTrend : s.trend} 名。</>}
+        纯动量第 {rank(s, q, "momentum") ?? "—"} 名，20 日收益 {signed(s.r20)}。
       </p>
       <p className="note mt12">
         行业强度分位 {fmt(s.sectorScore, 1)}，贡献{" "}
-        {fmt((s.sectorScore || 0) * 0.3, 1)} 分。行业超额{" "}
-        {signed(s.excess, 2, " pp")}，当前距 60 日最高收盘的相对位置{" "}
-        {fmt((s.highRatio || 0) * 100, 1)}%，成交额活跃度 {fmt(s.activity)} 倍。
+        {fmt(((s.sectorScore || 0) * (q.weights?.[0] ?? 30)) / 100, 1)}{" "}
+        分。行业超额 {signed(s.excess, 2, " pp")}，当前距 60
+        日最高收盘的相对位置 {fmt((s.highRatio || 0) * 100, 1)}%，成交额活跃度{" "}
+        {fmt(s.activity)} 倍。
       </p>
       <div className="modalactions">
         <button className="btn primary" onClick={() => w.inspect(s.code)}>
@@ -456,6 +476,8 @@ export function BoardDetail({ w }: Props) {
   const [tab, setTab] = useState(w.panel.index ?? 1);
   const [count, show] = useState(30);
   const group = groups[tab];
+  const [after, setAfter] = useState(w.panel.id === "after" ? 1 : 0);
+  const info = useOutcome(w, w.q, w.d, !!after);
   return (
     <Modal wide title="同池对照 · 两榜差异" close={w.close}>
       <p className="muted f13">
@@ -463,44 +485,62 @@ export function BoardDetail({ w }: Props) {
         {methodLabel(w.q, "momentum")}
       </p>
       <p className="note mt8">
-        分别截榜后应用相同筛选条件。下表比较各组中位数，选择分组可核对成员。
+        分别截榜后应用相同筛选条件，按原始分组核对成员。
       </p>
-      <div className="tablebox mt12">
-        <table>
-          <thead>
-            <tr>
-              <th className="left">分组</th>
-              <th>公司</th>
-              <th>20 日收益</th>
-              <th>20 日行业超额</th>
-              <th>成交额活跃度</th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g, i) => (
-              <tr key={g.label} className={tab === i ? "selected" : ""}>
-                <td className="left">
-                  <Link
-                    onClick={() => {
-                      setTab(i);
-                      show(30);
-                    }}
-                  >
-                    {g.label}
-                  </Link>
-                </td>
-                <td>{g.rows.length} 只</td>
-                <td>{signed(g.r20)}</td>
-                <td>{signed(g.excess, 2, " pp")}</td>
-                <td>{g.activity == null ? "—" : fmt(g.activity) + " 倍"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mt12">
+        <Seg idx={after} set={setAfter} labels={["入选时特征", "入选后表现"]} />
       </div>
-      <h3 className="mt20">
-        {group.label} · {group.rows.length} 只
-      </h3>
+      {after ? (
+        <ForwardView
+          w={w}
+          q={w.q}
+          info={info}
+          select={(i) => {
+            setTab(i);
+            show(30);
+          }}
+        />
+      ) : (
+        <div className="tablebox mt12">
+          <table>
+            <thead>
+              <tr>
+                <th className="left">分组</th>
+                <th>公司</th>
+                <th>20 日收益</th>
+                <th>20 日行业超额</th>
+                <th>成交额活跃度</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g, i) => (
+                <tr key={g.label} className={tab === i ? "selected" : ""}>
+                  <td className="left">
+                    <Link
+                      onClick={() => {
+                        setTab(i);
+                        show(30);
+                      }}
+                    >
+                      {g.label}
+                    </Link>
+                  </td>
+                  <td>{g.rows.length} 只</td>
+                  <td>{signed(g.r20)}</td>
+                  <td>{signed(g.excess, 2, " pp")}</td>
+                  <td>{g.activity == null ? "—" : fmt(g.activity) + " 倍"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="split mt20">
+        <h3>
+          {group.label} · {group.rows.length} 只
+        </h3>
+        <Link onClick={() => w.go("lab")}>多期历史回测</Link>
+      </div>
       {group.rows.length ? (
         <div className="tablebox mt8">
           <table>
@@ -512,6 +552,7 @@ export function BoardDetail({ w }: Props) {
                 <th>动量排名</th>
                 <th>20 日收益</th>
                 <th>行业超额</th>
+                {!!after && <th>后 {info.n} 日</th>}
               </tr>
             </thead>
             <tbody>
@@ -525,6 +566,7 @@ export function BoardDetail({ w }: Props) {
                   <td>{rank(s, w.q, "momentum") ?? "—"}</td>
                   <td>{signed(s.r20)}</td>
                   <td>{signed(s.excess, 2, " pp")}</td>
+                  {!!after && <td>{signed(info.point?.rows[s.code]?.[0])}</td>}
                 </tr>
               ))}
             </tbody>
@@ -543,16 +585,19 @@ export function BoardDetail({ w }: Props) {
 }
 
 export function DiffPanel({ w }: Props) {
+  const [tab, setTab] = useState(0);
   const [count, show] = useState(60);
   const same = w.panel.kind === "diff";
   const d = same ? w.d : w.previous;
   const q = same ? w.prior : w.q;
   if (!d || !q) return null;
-  const prior = new Map(d.stocks.map((s) => [s.code, s]));
+  const prior = new Map(studyStocks(d, q).map((s) => [s.code, s]));
   const { added, removed, kept } = difference(
     results(d, q).rows,
     w.result.rows,
   );
+  const switched = same ? [] : transfers(prior, kept, q);
+  const list = [[...added, ...removed], kept, switched][tab];
   return (
     <Modal
       title={same ? "同日条件变化" : "同条件跨日变化"}
@@ -567,7 +612,32 @@ export function DiffPanel({ w }: Props) {
       <div className="paper mt16">
         新进 {added.length} 只　移出 {removed.length} 只　留存 {kept.length} 只
       </div>
-      {[...added, ...removed].slice(0, count).map((s) => {
+      {!same && (
+        <>
+          <div className="mt12">
+            <Seg
+              labels={[
+                "新进与移出",
+                "留存 " + kept.length,
+                ...(switched.length ? ["入选理由变化 " + switched.length] : []),
+              ]}
+              idx={tab}
+              set={setTab}
+            />
+          </div>
+          <p className="note mt8">{periodShift(d, w.d, q)}</p>
+        </>
+      )}
+      {list.slice(0, count).map((s) => {
+        if (tab)
+          return (
+            <div key={s.code} className="watchrow">
+              <SmallName w={w} s={s} />
+              <small className="muted">
+                {retainedReason(prior.get(s.code)!, s, q)}
+              </small>
+            </div>
+          );
         const plus = added.includes(s),
           x = (plus ? prior : w.map).get(s.code);
         const bad =
@@ -600,9 +670,9 @@ export function DiffPanel({ w }: Props) {
           </div>
         );
       })}
-      {added.length + removed.length > count && (
+      {list.length > count && (
         <button className="link mt12" onClick={() => show(count + 60)}>
-          查看更多变化（还有 {added.length + removed.length - count} 只）
+          查看更多变化（还有 {list.length - count} 只）
         </button>
       )}
       {same && (
@@ -760,11 +830,11 @@ export function Screen({ w }: Props) {
                     ]}
                   />
                   <span className="note">
-                    {w.dates.assistant?.available
+                    {w.canUse("interpret")
                       ? "规则快筛可直接执行 · 模型理解先预览条件"
                       : "本地问句解析 · 以可编辑条件为准"}
                   </span>
-                  {w.dates.assistant?.available && (
+                  {w.canUse("interpret") && (
                     <button
                       className="link push"
                       onClick={() =>
@@ -885,9 +955,16 @@ export function Screen({ w }: Props) {
                     methods: [],
                     subset: null,
                     logic: "and",
-                    union: false,
+                    union: prefs.rules.join === "并集",
                     k: 10,
-                    limits: { trend: 10, momentum: 10 },
+                    limits: {
+                      trend: prefs.rules.trend,
+                      momentum: prefs.rules.momentum,
+                    },
+                    weights:
+                      prefs.rules.factor && !w.demo
+                        ? [...prefs.rules.weights]
+                        : undefined,
                   })
                 }
               >
@@ -969,7 +1046,7 @@ export function Screen({ w }: Props) {
             )}
           </div>
           <div className="row gap12 wrap">
-            {w.dates.assistant?.available && (
+            {w.canUse("explain") && (
               <button
                 className="btn small tinted"
                 onClick={() => w.open("explain")}
@@ -1000,7 +1077,9 @@ export function Screen({ w }: Props) {
         </div>
         {boards && (
           <div className="boardSummary row wrap gap16">
-            <b>同池对照</b>
+            <button className="link" onClick={() => w.open("boards")}>
+              <b>同池对照</b>
+            </button>
             {boards.groups.map((g, i) => (
               <button
                 key={g.label}
@@ -1011,6 +1090,7 @@ export function Screen({ w }: Props) {
               </button>
             ))}
             <span className="muted">在各自原榜截取名额后应用当前条件</span>
+            <Link onClick={() => w.open("boards", "after")}>入选后表现</Link>
             <button
               className="link push"
               onClick={() => w.apply({ ...q, union: !q.union })}
@@ -1090,7 +1170,14 @@ export function Screen({ w }: Props) {
                       <th>{header("量 / 前 5 日中位", "volRatio")}</th>
                     )}
                     <th>
-                      {header(q.local ? "行业趋势" : "全池趋势", "trend")}
+                      {header(
+                        q.weights
+                          ? "个人趋势"
+                          : q.local
+                            ? "行业趋势"
+                            : "全池趋势",
+                        "trend",
+                      )}
                     </th>
                     <th>{header("动量排名", "momentum")}</th>
                     <th>入选理由</th>

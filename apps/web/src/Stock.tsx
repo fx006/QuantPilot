@@ -19,7 +19,8 @@ import {
   Ai,
 } from "./common";
 import {
-  Security,
+  lines,
+  rank,
   fmt,
   codeText,
   sec,
@@ -30,14 +31,9 @@ import {
   Num,
 } from "./research";
 import { Chart, Candles } from "./Charts";
+import { prefs, money } from "./preferences";
+import { assess } from "./assessment";
 import { Reports } from "./Reports";
-export function lines(s: Security) {
-  if (s.stage === "资料不足" || s.ma5 == null || s.ma20 == null) return null;
-  if (s.stage === "上行回调") return { high: s.ma5, low: s.ma20 };
-  return s.high20 != null && s.low20 != null
-    ? { high: s.high20, low: s.low20 }
-    : null;
-}
 export const financeDemo: Record<
   string,
   [number, number, number, number, number]
@@ -291,7 +287,7 @@ function Forecast({ w }: Props) {
 export function Stock({ w }: Props) {
   const { stock: s, d } = w,
     t = sec(d, s);
-  const [short, setShort] = useState(0);
+  const [short, setShort] = useState(prefs.research.bars === 20 ? 1 : 0);
   const present = w.map.has(w.active);
   const bars = useBars(d.date, present ? [s.code] : [])[s.code] || [];
   if (!present)
@@ -306,6 +302,7 @@ export function Stock({ w }: Props) {
         </div>
       </main>
     );
+  const judgement = assess(w, w.report);
   const levels = lines(s);
   const isPull = s.stage === "上行回调";
   const peer = () => {
@@ -345,7 +342,9 @@ export function Stock({ w }: Props) {
             <div>
               <div className="row gap10">
                 <h1>{s.name}</h1>
-                <span className="muted num">{codeText(s.code)}</span>
+                {prefs.display.code && (
+                  <span className="muted num">{codeText(s.code)}</span>
+                )}
                 <button
                   aria-label="切换公司"
                   className="icoBtn"
@@ -374,8 +373,12 @@ export function Stock({ w }: Props) {
                 <Change x={s.r20} />
               </span>
               <span>
-                趋势　
-                <b className="ink">{s.trend ? "第 " + s.trend + " 名" : "—"}</b>
+                {w.q.weights ? "个人趋势" : w.q.local ? "行业趋势" : "趋势"}　
+                <b className="ink">
+                  {rank(s, w.q, "trend")
+                    ? "第 " + rank(s, w.q, "trend") + " 名"
+                    : "—"}
+                </b>
               </span>
             </div>
           </div>
@@ -415,8 +418,12 @@ export function Stock({ w }: Props) {
                 {s.name} · {s.stage}
               </h2>
               <div className="row gap16">
-                {w.dates.assistant?.available && (
-                  <button className="link" onClick={() => w.open("explain")}>
+                {w.canUse("stock") && (
+                  <button
+                    className="link"
+                    disabled={!w.demo && w.report === undefined}
+                    onClick={() => w.open("explain")}
+                  >
                     <Sparkles size={15} />
                     模型解读
                   </button>
@@ -424,6 +431,42 @@ export function Stock({ w }: Props) {
                 <Link onClick={() => w.open("stage")}>判定依据</Link>
               </div>
             </div>
+            {!w.demo && (
+              <div className="overviewVerdict">
+                <div className="decision">
+                  <b className="f17">{judgement.title}</b>
+                </div>
+                <div className="decision">
+                  {judgement.why}{" "}
+                  {judgement.hit && (
+                    <Link onClick={() => w.open("proof", s.code)}>
+                      入选依据
+                    </Link>
+                  )}
+                </div>
+                {prefs.research.detail !== "简明" && (
+                  <div className="decision">
+                    {judgement.market} 成交量为前五日中位数的{" "}
+                    {fmt(s.volRatio, 1)}%，MA20 为 {fmt(s.ma20)} 元。
+                  </div>
+                )}
+                {prefs.research.detail === "详细" && (
+                  <p className="note mt8">
+                    {judgement.match}　市盈率 TTM{" "}
+                    {s.pe != null && s.pe <= 0 ? "亏损" : fmt(s.pe)}，市净率{" "}
+                    {fmt(s.pb)}，成交额 {money(s.amount)}。
+                  </p>
+                )}
+                <div className="decision">
+                  <b>交叉核对　</b>
+                  {w.report === undefined
+                    ? "正在读取公开财报…"
+                    : judgement.against || against}{" "}
+                  <Link onClick={() => w.setStockTab(1)}>经营与估值</Link>
+                </div>
+                <p className="note mt8">{judgement.next}</p>
+              </div>
+            )}
             {w.stockQuestion && (
               <div className="decision">
                 <b>针对「{w.stockQuestion}」</b>　{s.name}今日 {signed(s.r1)}
@@ -440,32 +483,37 @@ export function Stock({ w }: Props) {
                   : "未核实相关直接公告，现有量价信息不能确定消息原因。"}
               </div>
             )}
-            <div className="decision">
-              近 20 日{s.r20 == null ? "收益资料不足" : "累计 " + signed(s.r20)}
-              ，今日涨跌 {signed(s.r1)}，成交量为前五日中位数的{" "}
-              <b>{s.volRatio != null ? fmt(s.volRatio, 0) + "%" : "—"}</b>。
-              {s.ma20 != null
-                ? "收盘" +
-                  (s.close > s.ma20
-                    ? "高于"
-                    : s.close < s.ma20
-                      ? "低于"
-                      : "位于") +
-                  (s.ma20 > s.ma20past! ? "上行" : "当前") +
-                  "的 MA20（" +
-                  fmt(s.ma20) +
-                  " 元）。"
-                : ""}
-            </div>
-            <div className="decision">
-              <b>还需核实　</b>
-              {against}{" "}
-              {levels && (
-                <>
-                  后续若收盘不高于 <b>{fmt(levels.low)}</b> 元，复核原判断。
-                </>
-              )}
-            </div>
+            {w.demo && (
+              <>
+                <div className="decision">
+                  近 20 日
+                  {s.r20 == null ? "收益资料不足" : "累计 " + signed(s.r20)}
+                  ，今日涨跌 {signed(s.r1)}，成交量为前五日中位数的{" "}
+                  <b>{s.volRatio != null ? fmt(s.volRatio, 0) + "%" : "—"}</b>。
+                  {s.ma20 != null
+                    ? "收盘" +
+                      (s.close > s.ma20
+                        ? "高于"
+                        : s.close < s.ma20
+                          ? "低于"
+                          : "位于") +
+                      (s.ma20 > s.ma20past! ? "上行" : "当前") +
+                      "的 MA20（" +
+                      fmt(s.ma20) +
+                      " 元）。"
+                    : ""}
+                </div>
+                <div className="decision">
+                  <b>还需核实　</b>
+                  {against}{" "}
+                  {levels && (
+                    <>
+                      后续若收盘不高于 <b>{fmt(levels.low)}</b> 元，复核原判断。
+                    </>
+                  )}
+                </div>
+              </>
+            )}
           </section>
           <div className="grid sides">
             <div className="card pad">
@@ -480,7 +528,7 @@ export function Stock({ w }: Props) {
               <div className="split note">
                 <span>
                   此前 20 日收盘区间　{fmt(s.low20)} — {fmt(s.high20)}
-                  　·　成交额 {fmt(s.amount / 1e8)} 亿元
+                  　·　成交额 {money(s.amount)}
                 </span>
                 <Link gray onClick={() => w.open("sources")}>
                   数据口径
@@ -601,7 +649,9 @@ export function Stock({ w }: Props) {
                 <>
                   {!w.demo ? (
                     <p className="note">
-                      下方按当时公开时间列出公司公告。可打开原文核实事件进度。
+                      {w.dates.config.feed.notices
+                        ? "按公开时间对照公告原文和披露后收益，可单独跟踪一则公告。"
+                        : "已在系统设置中关闭公司公告。"}
                     </p>
                   ) : s.event ? (
                     <button

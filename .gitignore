@@ -12,6 +12,7 @@ data/*.parquet
 # 本地产品文档、评审稿与设计预览
 /README.md
 /QuantPilot-*.md
+/QuantPilot-系统设置交互原型与开发说明.html
 /docs/
 /评审/
 /output/pdf/

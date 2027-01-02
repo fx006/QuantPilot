@@ -1,10 +1,18 @@
 import { useState, useEffect } from "react";
 import { ArrowUpRight, FileText } from "lucide-react";
-import { Num, fmt, signed, tone, sec, clause, fresh } from "./research";
+import { Num, fmt, signed, tone, sec, clause, fresh, lines } from "./research";
 import { Ai, Empty, Link, Props } from "./common";
 import { Chart } from "./Charts";
 
-type Filing = { time: string; title: string; url: string };
+import type { Forward } from "./Performance";
+type Filing = {
+  time: string;
+  dateOnly?: boolean;
+  title: string;
+  url: string;
+  base?: string;
+  after?: Forward;
+};
 type Statement = {
   profit: Num;
   revenue: Num;
@@ -13,7 +21,7 @@ type Statement = {
   inventory: Num;
   published: Record<string, string>;
 };
-type Report = {
+export type Report = {
   period: string;
   previous: string;
   current: Statement;
@@ -41,6 +49,7 @@ function change(v: Num, old: Num) {
 
 export function Reports({ w, events = false }: Props & { events?: boolean }) {
   const s = w.stock;
+  const levels = lines(s);
   const url = "/api/company/" + w.d.date + "/" + s.code;
   const [data, set] = useState<Evidence>();
   useEffect(() => {
@@ -55,7 +64,7 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
     return () => {
       alive = false;
     };
-  }, [url, w.dates.reportsVersion]);
+  }, [url, w.dates.reportsVersion, w.dates.config.feed.notices]);
   const industry = sec(w.d, s);
   if (!data)
     return (
@@ -79,7 +88,7 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
       period?.[1].test(x.title) &&
       !x.title.includes("摘要"),
   );
-  const list = (
+  const list = w.dates.config.feed.notices ? (
     <section className="card pad">
       <div className="cardhead">
         <h2>公司公告与原文</h2>
@@ -87,17 +96,84 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
       </div>
       {filings?.length ? (
         filings.slice(0, events ? 15 : 4).map((x) => (
-          <a
-            className="filing"
-            href={x.url}
-            target="_blank"
-            rel="noreferrer"
-            key={x.url}
-          >
-            <span className="num muted f13">{x.time.slice(0, 16)}</span>
-            <span className="grow">{x.title}</span>
-            <ArrowUpRight size={15} />
-          </a>
+          <div key={x.url}>
+            <a
+              className="filing"
+              href={x.url}
+              target="_blank"
+              rel="noreferrer"
+              key={x.url}
+            >
+              <span className="num muted f13">
+                {x.dateOnly
+                  ? x.time.slice(0, 10) + " · 仅日期"
+                  : x.time.slice(0, 16)}
+              </span>
+              <span className="grow">{x.title}</span>
+              <ArrowUpRight size={15} />
+            </a>
+            {events && (
+              <div className="eventRow">
+                <span className="muted">
+                  {x.base ? "披露前收盘 " + x.base : "披露前缺少连续行情"}
+                </span>
+                {x.base &&
+                  [1, 3, 5].map((n) => {
+                    const point = x.after?.[n],
+                      value = point?.rows[s.code];
+                    return (
+                      <span key={n} title={point?.date}>
+                        后 {n} 日　
+                        {!point ? (
+                          "未到期"
+                        ) : !value ? (
+                          "不可比"
+                        ) : (
+                          <>
+                            <b className={tone(value[0])}>{signed(value[0])}</b>
+                            　同行 {signed(value[1])}
+                          </>
+                        )}
+                      </span>
+                    );
+                  })}
+                {levels && (
+                  <button
+                    className="link push"
+                    onClick={() => {
+                      const prior = w.personal.find(
+                        (t) => t.watch?.url === x.url && t.date === w.d.date,
+                      );
+                      if (prior) {
+                        w.setSavedId(prior.id);
+                        w.go("track");
+                      } else
+                        w.save(
+                          x.title.includes(s.name)
+                            ? x.title
+                            : s.name + " · " + x.title,
+                          "watch",
+                          {
+                            ...levels,
+                            event: x.title,
+                            published: x.dateOnly
+                              ? x.time.slice(0, 10)
+                              : x.time,
+                            url: x.url,
+                          },
+                        );
+                    }}
+                  >
+                    {w.personal.some(
+                      (t) => t.watch?.url === x.url && t.date === w.d.date,
+                    )
+                      ? "查看公告跟踪"
+                      : "跟踪此公告"}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         ))
       ) : (
         <p className="note">
@@ -107,11 +183,13 @@ export function Reports({ w, events = false }: Props & { events?: boolean }) {
         </p>
       )}
       <p className="note mt12">
+        {events &&
+          "从披露前最后一个收盘起算，仅统计截至研究日的可比收益。同行为当时行业成员的收益中位数。跟踪从本次研究日开始，保留公告及观察线。"}
         最近 110
         日内的公告，按公开时间倒序。公告与股价同日变化不能直接证明因果关系。
       </p>
     </section>
-  );
+  ) : null;
   if (events) return list;
   if (!r)
     return (

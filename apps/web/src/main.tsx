@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { Bell, Search, Database, Check, ChevronRight } from "lucide-react";
+import {
+  Settings as Gear,
+  Bell,
+  Search,
+  Database,
+  Check,
+  ChevronRight,
+} from "lucide-react";
 import { Day, fresh, summary, methodLabel, signed, fmt, sec } from "./research";
 import {
   useWork,
@@ -25,6 +32,10 @@ import { Chart } from "./Charts";
 import { AssistantPanel } from "./Assistant";
 import "./base.css";
 import "./work.css";
+import { Alerts } from "./Alerts";
+import { Settings } from "./Settings";
+import { prefs } from "./preferences";
+import "./settings.css";
 
 function Panels({ w }: Props) {
   const {
@@ -72,7 +83,7 @@ function Panels({ w }: Props) {
   );
   if (!kind) return null;
   if (kind === "intent" || kind === "explain")
-    return <AssistantPanel key={kind + w.d.date} w={w} />;
+    return <AssistantPanel key={kind + w.d.date + w.panel.id} w={w} />;
   if (kind === "boards") return <BoardDetail w={w} />;
   if (kind === "scope") return <Scope w={w} />;
   if (kind === "rule") return <Editor w={w} />;
@@ -129,6 +140,18 @@ function Panels({ w }: Props) {
     </Modal>
   );
   switch (kind) {
+    case "alerts":
+      return modal(
+        "跟踪提醒",
+        <>
+          <Alerts w={w} />
+          <div className="modalactions">
+            <button className="btn" onClick={() => w.go("track")}>
+              我的跟踪
+            </button>
+          </div>
+        </>,
+      );
     case "chooseCompany":
       return modal(
         "选择这次要研究的公司",
@@ -189,13 +212,17 @@ function Panels({ w }: Props) {
               <div className="note">
                 {sync.message ||
                   (sync.auto
-                    ? "本地服务运行时，每日 18:30 检查行情和财报，启动后补查。"
+                    ? "本地服务运行时，每日 " +
+                      w.dates.config.feed.time +
+                      " 检查行情" +
+                      (w.dates.config.feed.reports ? "和财报" : "") +
+                      "，启动后补查。"
                     : "自动更新已关闭")}
               </div>
             </div>
             <button
               className="btn primary"
-              onClick={w.refresh}
+              onClick={() => w.refresh()}
               disabled={sync.running}
             >
               {sync.running ? "更新中" : "检查更新"}
@@ -381,7 +408,7 @@ function Panels({ w }: Props) {
                   local: true,
                   rules: [],
                   methods: ["trend"],
-                  text: "行业内趋势前十",
+                  text: "行业内趋势前" + prefs.rules.trend,
                 });
                 w.go("screen");
               }}
@@ -479,11 +506,13 @@ function Dashboard({
 }: {
   d: Day;
   dates: Dates;
-  refresh: () => void;
+  refresh: (manual?: boolean) => void;
   onDate: (v: string) => void;
 }) {
   const w = useWork(d, dates, onDate, refresh);
   const latest = dates.recent.at(-1);
+  const panel = w.settings;
+  const setting = (id: string) => w.open("setting", id);
   const Page =
     (
       {
@@ -498,7 +527,16 @@ function Dashboard({
     )[w.page] || Market;
   return (
     <>
-      <header id="header">
+      <header
+        id="header"
+        onClickCapture={(e) => {
+          const a = (e.target as Element).closest("a");
+          if (panel && a) {
+            e.preventDefault();
+            w.open("leave-settings", a.hash.slice(1));
+          }
+        }}
+      >
         <div className="content topbar">
           <a className="brand" href="#market">
             <img src="/pilot.svg" width={36} height={36} />
@@ -510,7 +548,7 @@ function Dashboard({
                 key={route}
                 href={"#" + route}
                 className={
-                  (w.page === "sector" ? "market" : w.page) === route
+                  !panel && (w.page === "sector" ? "market" : w.page) === route
                     ? "active"
                     : ""
                 }
@@ -520,7 +558,10 @@ function Dashboard({
             ))}
           </nav>
           <div className="row headtools">
-            <button className="demo row gap6" onClick={() => w.open("sources")}>
+            <button
+              className="demo row gap6"
+              onClick={() => (panel ? setting("feed") : w.open("sources"))}
+            >
               <Database size={14} />
               {w.demo
                 ? "示意数据"
@@ -533,50 +574,74 @@ function Dashboard({
             <div className="row gap12">
               <button
                 className="icoBtn"
-                aria-label="搜索公司"
-                title="搜索公司 ⌘ K"
-                onClick={() => w.open("search")}
+                aria-label={panel ? "搜索设置" : "搜索公司"}
+                title={panel ? "搜索设置" : "搜索公司 ⌘ K"}
+                onClick={() => (panel ? setting("search") : w.open("search"))}
               >
                 <Search size={19} />
               </button>
               <button
                 aria-label="跟踪动态"
-                onClick={() => w.go("track")}
-                className={"icoBtn " + (w.personal.length ? "notif" : "")}
+                onClick={() => (panel ? setting("alarms") : w.open("alerts"))}
+                className={
+                  "icoBtn " +
+                  (w.personal.length && prefs.alarms.on ? "notif" : "")
+                }
               >
                 <Bell size={19} />
               </button>
+              <button
+                aria-label="系统设置"
+                title="系统设置"
+                className={"icoBtn " + (panel ? "gearOn" : "")}
+                onClick={() => (panel ? setting("ai") : w.go("settings"))}
+              >
+                <Gear size={20} />
+              </button>
             </div>
-            <button className="avatar" onClick={() => w.open("sources")}>
+            <button
+              className="avatar"
+              onClick={() => (panel ? setting("backup") : w.open("sources"))}
+            >
               研
             </button>
           </div>
         </div>
       </header>
-      {w.source === "recent" && latest && latest !== d.date && (
-        <div className="content updateHint">
-          <button onClick={() => w.onDate(latest)}>
-            最新收盘 {latest}　·　切到最新 <ChevronRight size={13} />
-          </button>
-        </div>
-      )}
-      <Page w={w} />
-      <footer className="foot content">
-        <span>
-          QuantPilot　·　
-          {w.demo
-            ? "虚构公司与模拟数据，仅供体验"
-            : (w.source === "recent"
-                ? "BaoStock 盘后行情　 /　"
-                : "BaoStock 历史回放　 /　") +
-              d.date +
-              "　 /　沪深普通 A 股　 /　证监会行业分类"}{" "}
-        </span>
-        <Link gray onClick={() => w.open("sources")}>
-          数据说明与切换
-        </Link>
-      </footer>
-      <Panels w={w} />
+      {panel && <Settings w={w} />}
+      <div
+        hidden={panel}
+        className={
+          "workRoot " +
+          (prefs.display.color === "绿涨红跌" ? "reverse " : "") +
+          (prefs.display.density === "紧凑" ? "dense" : "")
+        }
+      >
+        {w.source === "recent" && latest && latest !== d.date && (
+          <div className="content updateHint">
+            <button onClick={() => w.onDate(latest)}>
+              最新收盘 {latest}　·　切到最新 <ChevronRight size={13} />
+            </button>
+          </div>
+        )}
+        <Page w={w} />
+        <footer className="foot content">
+          <span>
+            QuantPilot　·　
+            {w.demo
+              ? "虚构公司与模拟数据，仅供体验"
+              : (w.source === "recent"
+                  ? "BaoStock 盘后行情　 /　"
+                  : "BaoStock 历史回放　 /　") +
+                d.date +
+                "　 /　沪深普通 A 股　 /　证监会行业分类"}{" "}
+          </span>
+          <Link gray onClick={() => w.open("sources")}>
+            数据说明与切换
+          </Link>
+        </footer>
+        {!panel && <Panels w={w} />}
+      </div>
       {w.tip && (
         <div id="toast" className="show">
           {w.tip}
@@ -608,7 +673,10 @@ function App() {
         day ||
         (p && [...ds.recent, ...ds.demo, ...ds.history].includes(p)
           ? p
-          : ds.recent.at(-1) || ds.history[1] || ds.demo[1]),
+          : ds[ds.config.feed.source].at(-1) ||
+            ds.recent.at(-1) ||
+            ds.history[1] ||
+            ds.demo[1]),
     );
   }
   useEffect(() => {
@@ -653,8 +721,8 @@ function App() {
         d={d}
         dates={dates}
         onDate={select}
-        refresh={() =>
-          calendar(true).catch(() =>
+        refresh={(manual = true) =>
+          calendar(manual).catch(() =>
             setDates({
               ...dates,
               update: { ...dates.update, message: "暂时无法连接本机更新服务" },

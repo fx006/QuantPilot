@@ -1,0 +1,1400 @@
+/* 沿用已确认原型的尺寸与响应式布局，仅作用于设置页。 */
+.qpSettings {
+  --ink: #141e34;
+  --text: #34425d;
+  --sub: #677793;
+  --line: #e5eaf3;
+  --soft: #f6f8fd;
+  --bg: #f4f6fb;
+  --p: #285cf0;
+  --pale: #edf3ff;
+  --good: #008565;
+  --bad: #c83642;
+  --radius: 14px;
+  --gap: 20px;
+  --pad: 28px;
+  --control: 44px;
+}
+.qpSettings * {
+  box-sizing: border-box;
+}
+.qpSettings button,
+.qpSettings select,
+.qpSettings input {
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.qpSettings button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.qpSettings button:not(:disabled) {
+  transition:
+    background 0.16s,
+    color 0.16s,
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.qpSettings button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.qpSettings button:focus-visible,
+.qpSettings input:focus-visible,
+.qpSettings select:focus-visible,
+.qpSettings a:focus-visible {
+  outline: 3px solid #9cbcff;
+  outline-offset: 2px;
+}
+.qpSettings button:hover:not(:disabled) {
+  color: var(--p);
+}
+.qpSettings h1,
+.qpSettings h2,
+.qpSettings h3,
+.qpSettings p {
+  margin: 0;
+}
+.qpSettings h1 {
+  font-size: 1.65rem;
+  font-weight: 680;
+  letter-spacing: -0.6px;
+}
+.qpSettings h2 {
+  font-size: 1.16rem;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -0.18px;
+}
+.qpSettings h3,
+.qpSettings strong,
+.qpSettings b {
+  font-weight: 600;
+}
+.qpSettings h3 {
+  font-size: 1rem;
+}
+.qpSettings img,
+.qpSettings svg {
+  display: block;
+  flex: none;
+}
+.qpSettings svg {
+  vertical-align: middle;
+}
+.qpSettings a {
+  color: var(--p);
+  text-decoration: none;
+}
+.qpSettings .line,
+.qpSettings .btn,
+.qpSettings .link,
+.qpSettings .iconbtn,
+.qpSettings .item,
+.qpSettings .tile,
+.qpSettings .label,
+.qpSettings .sidebtn,
+.qpSettings .status,
+.qpSettings .modeCard,
+.qpSettings .switch,
+.qpSettings .summary,
+.qpSettings .kv,
+.qpSettings .select,
+.qpSettings .field,
+.qpSettings .row,
+.qpSettings .between,
+.qpSettings .badgelink,
+.qpSettings .callout,
+.qpSettings .boxicon,
+.qpSettings .credential,
+.qpSettings .titlebar,
+.qpSettings .codehint,
+.qpSettings .optline {
+  display: flex;
+  align-items: center;
+}
+.qpSettings .line {
+  gap: 9px;
+}
+.qpSettings .between,
+.qpSettings .titlebar {
+  justify-content: space-between;
+  gap: 14px;
+}
+.qpSettings .grow {
+  flex: 1;
+  min-width: 0;
+}
+.qpSettings .wrap {
+  flex-wrap: wrap;
+}
+.qpSettings .push {
+  margin-left: auto;
+}
+.qpSettings .sub,
+.qpSettings .note,
+.qpSettings .help {
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.qpSettings .note {
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+.qpSettings .small {
+  font-size: 0.875rem;
+}
+.qpSettings .blue {
+  color: var(--p);
+}
+.qpSettings .green {
+  color: var(--good);
+}
+.qpSettings .red {
+  color: var(--bad);
+}
+.qpSettings .mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.875rem;
+}
+.qpSettings .clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.qpSettings .muted {
+  color: var(--text);
+}
+.qpSettings .iconbtn {
+  justify-content: center;
+  position: relative;
+  border-radius: 8px;
+  color: #455571;
+  width: 34px;
+  height: 34px;
+}
+.qpSettings .iconbtn:hover {
+  background: var(--pale);
+}
+.qpSettings .iconbtn.active {
+  color: var(--p);
+  background: #eaf1ff;
+}
+.qpSettings {
+  width: min(1248px, 91%);
+  margin: auto;
+  padding: 0 0 22px;
+}
+.qpSettings .titlebar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  padding: 26px 0 20px;
+}
+.qpSettings .title {
+  gap: 14px;
+}
+.qpSettings .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  background: white;
+  border: 1px solid #d6deec;
+  gap: 7px;
+  color: #344361;
+  font-weight: 520;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  height: 40px;
+  padding: 0 18px;
+  flex: none;
+}
+.qpSettings .btn:hover:not(:disabled) {
+  border-color: #86a4f4;
+  background: #f9fbff;
+}
+.qpSettings .btn.primary {
+  color: white;
+  background: var(--p);
+  border-color: var(--p);
+  box-shadow: 0 2px 4px #265bed17;
+}
+.qpSettings .btn.primary:hover:not(:disabled) {
+  background: #174bdd;
+  color: white;
+  border-color: #174bdd;
+}
+.qpSettings .btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.qpSettings .link {
+  gap: 7px;
+  font-size: 0.9rem;
+  color: var(--p);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.qpSettings .link.gray {
+  color: #5b6c87;
+}
+.qpSettings .link:hover:not(:disabled) {
+  color: #1846be;
+}
+.qpSettings .link.danger {
+  color: var(--bad);
+}
+.qpSettings #commands {
+  gap: 20px;
+}
+.qpSettings #commands .btn {
+  min-width: 108px;
+}
+.qpSettings .dirty {
+  font-size: 0.82rem;
+  color: #895515;
+}
+.qpSettings .layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.qpSettings aside {
+  position: sticky;
+  top: 91px;
+}
+.qpSettings .card,
+.qpSettings #categories {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow:
+    0 2px 5px #1a397303,
+    0 1px 1px #1d387003;
+}
+.qpSettings #categories {
+  padding: 14px 12px 12px;
+}
+.qpSettings .sideHeading {
+  color: #78859e;
+  font-size: 0.81rem;
+  margin: 8px 15px 10px;
+  letter-spacing: 0.4px;
+}
+.qpSettings .sideHeading.second {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.qpSettings .sidebtn {
+  color: #43516b;
+  gap: 13px;
+  min-height: 46px;
+  padding: 0 15px;
+  width: 100%;
+  font-weight: 500;
+  font-size: 0.955rem;
+  white-space: nowrap;
+  position: relative;
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+.qpSettings .sidebtn svg {
+  color: #677894;
+}
+.qpSettings .sidebtn[aria-current="page"] {
+  background: #ebf2ff;
+  color: var(--p);
+  font-weight: 600;
+}
+.qpSettings .sidebtn[aria-current="page"] svg,
+.qpSettings .sidebtn:hover svg {
+  color: var(--p);
+}
+.qpSettings .sidebtn:hover {
+  background: var(--soft);
+}
+.qpSettings #pane {
+  min-width: 0;
+  display: grid;
+  gap: var(--gap);
+}
+.qpSettings .card {
+  padding: 24px var(--pad);
+}
+.qpSettings .sectionhead {
+  min-height: 28px;
+}
+.qpSettings .status {
+  gap: 7px;
+  font-size: 0.84rem;
+  white-space: nowrap;
+  color: var(--good);
+  background: #e9f8f2;
+  border-radius: 16px;
+  font-weight: 500;
+  padding: 4px 11px;
+}
+.qpSettings .status:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.qpSettings .status.warn {
+  color: #9e6615;
+  background: #fff5e3;
+}
+.qpSettings .status.error {
+  color: var(--bad);
+  background: #fff0f0;
+}
+.qpSettings .status.off {
+  color: #647491;
+  background: var(--soft);
+}
+.qpSettings .modes,
+.qpSettings .pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.qpSettings .modes {
+  margin-top: 19px;
+  margin-bottom: 23px;
+}
+.qpSettings .modeCard {
+  position: relative;
+  gap: 14px;
+  text-align: left;
+  padding: 12px 21px 12px 17px;
+  min-height: 106px;
+  border: 1px solid #dbe2ef;
+  border-radius: 11px;
+  overflow: hidden;
+  background: linear-gradient(105deg, #f9fbff 0%, white 84%);
+}
+.qpSettings .modeCard img {
+  width: 85px;
+  height: 72px;
+  object-fit: contain;
+}
+.qpSettings .modeCard b {
+  font-weight: 600;
+  display: block;
+  font-size: 1.04rem;
+  line-height: 1.5;
+}
+.qpSettings .modeCard p {
+  color: #657591;
+  font-size: 0.875rem;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.qpSettings .modeCard:hover:not(:disabled) {
+  border-color: #8daafb;
+}
+.qpSettings .modeCard.chosen {
+  background: linear-gradient(105deg, #eaf2ff, #f5f8ff);
+  border-color: var(--p);
+  box-shadow: inset 0 0 0 0.5px var(--p);
+}
+.qpSettings .chosen b {
+  color: #2153dc;
+}
+.qpSettings .radio {
+  margin-left: auto;
+  border-radius: 50%;
+  height: 19px;
+  width: 19px;
+  background: #fff;
+  border: 1.5px solid #c4cfe1;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.qpSettings .chosen .radio {
+  border: 0;
+  background: var(--p);
+  color: white;
+}
+.qpSettings .modeCard .radio svg {
+  stroke-width: 3;
+}
+.qpSettings .field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  min-width: 0;
+}
+.qpSettings .label {
+  gap: 6px;
+  font-size: 0.92rem;
+  color: #2b3851;
+  font-weight: 540;
+  line-height: 1.45;
+}
+.qpSettings .control,
+.qpSettings .select,
+.qpSettings .credential {
+  border: 1px solid #d6deec;
+  border-radius: 8px;
+  background: #fff;
+  min-height: var(--control);
+  color: var(--ink);
+  padding: 0 13px;
+  font-size: 0.945rem;
+  width: 100%;
+  min-width: 0;
+}
+.qpSettings .select {
+  min-height: var(--control);
+  position: relative;
+  gap: 9px;
+  padding: 0;
+  transition: border-color 0.15s;
+  min-width: 0;
+}
+.qpSettings .select:hover,
+.qpSettings .select:focus-within,
+.qpSettings .control:focus {
+  border-color: #86a4f5;
+}
+.qpSettings .select svg,
+.qpSettings .select img {
+  pointer-events: none;
+}
+.qpSettings .select .selicon {
+  position: absolute;
+  left: 13px;
+  display: flex;
+  color: var(--sub);
+}
+.qpSettings .select select {
+  display: block;
+  appearance: none;
+  border: 0;
+  background: none;
+  height: calc(var(--control) - 2px);
+  margin: 0;
+  width: 100%;
+  border-radius: 8px;
+  font-size: inherit;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 36px 0 14px;
+}
+.qpSettings .select.logo select {
+  padding-left: 46px;
+}
+.qpSettings .select .end {
+  position: absolute;
+  right: 12px;
+  color: #5a6981;
+}
+.qpSettings .select:has(select:disabled) {
+  background: #f6f8fc;
+}
+.qpSettings .select select:disabled {
+  color: var(--sub);
+  opacity: 0.8;
+  cursor: default;
+}
+.qpSettings input:disabled {
+  background: #f5f7fb;
+  color: var(--sub);
+}
+.qpSettings input::placeholder {
+  color: #8995ab;
+}
+.qpSettings .control:focus-visible {
+  outline: 2px solid #ecf1ff;
+  outline-offset: 0;
+}
+.qpSettings .credential {
+  gap: 12px;
+  padding-right: 8px;
+}
+.qpSettings .credential .mask {
+  letter-spacing: 1px;
+  font:
+    500 0.92rem/1.4 ui-monospace,
+    Consolas,
+    monospace;
+}
+.qpSettings .credential .iconbtn {
+  width: 28px;
+  height: 29px;
+  color: #7988a1;
+}
+.qpSettings .credential .iconbtn:hover {
+  color: var(--p);
+}
+.qpSettings .credential .change {
+  padding: 0px 6px 0px 14px;
+  border-left: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+.qpSettings .credrow {
+  gap: 14px;
+}
+.qpSettings .credrow .btn {
+  height: var(--control);
+  padding: 0 19px;
+}
+.qpSettings .topgap {
+  margin-top: 19px;
+}
+.qpSettings .advhead {
+  margin-top: 22px;
+  min-height: 23px;
+}
+.qpSettings .advhead svg {
+  transition: transform 0.15s;
+}
+.qpSettings .flip {
+  transform: rotate(180deg);
+}
+.qpSettings .details {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 20px;
+  display: grid;
+  gap: 17px;
+}
+.qpSettings .details .pair {
+  grid-template-columns: 1.6fr 1fr;
+}
+.qpSettings .help {
+  line-height: 1.65;
+}
+.qpSettings .tiny {
+  font-size: 0.81rem;
+}
+.qpSettings .subtl {
+  font-size: 0.9rem;
+  color: var(--sub);
+  margin-top: 5px;
+}
+.qpSettings .switch {
+  height: 24px;
+  width: 43px;
+  padding: 3px;
+  flex: none;
+  border-radius: 30px;
+  border: 0;
+  background: #c6cfdf;
+  cursor: pointer;
+  position: relative;
+}
+.qpSettings .switch:after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #15264535;
+  transition: transform 0.18s;
+}
+.qpSettings .switch[aria-checked="true"] {
+  background: var(--p);
+}
+.qpSettings .switch[aria-checked="true"]:after {
+  transform: translateX(19px);
+}
+.qpSettings {
+  --blue: #2755d9;
+}
+.qpSettings .items {
+  margin-top: 16px;
+}
+.qpSettings .item {
+  min-height: 77px;
+  border-top: 1px solid #edf0f6;
+  gap: 14px;
+  padding: 15px 0;
+  justify-content: space-between;
+}
+.qpSettings .item:last-child {
+  padding-bottom: 2px;
+  min-height: 64px;
+}
+.qpSettings .item .info {
+  min-width: 0;
+  flex: 1;
+}
+.qpSettings .item .info h3 {
+  font-weight: 550;
+  font-size: 0.985rem;
+}
+.qpSettings .item p {
+  margin-top: 3px;
+}
+.qpSettings .item > .select,
+.qpSettings .item > .control,
+.qpSettings .item > .num {
+  width: min(47%, 322px);
+  flex: none;
+}
+.qpSettings .item > .select {
+  --control: 40px;
+  font-size: 0.9rem;
+}
+.qpSettings .item > .select img {
+  width: 21px;
+  height: 21px;
+}
+.qpSettings .item .tag {
+  color: #4e69a0;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eff4fd;
+  font-size: 0.8rem;
+  margin-left: 7px;
+  font-weight: 400;
+}
+.qpSettings .boxicon {
+  width: 40px;
+  height: 40px;
+  background: #edf3ff;
+  justify-content: center;
+  color: #3161e9;
+  flex: none;
+  border-radius: 11px;
+}
+.qpSettings .boxicon.purple {
+  color: #8859e2;
+  background: #f3eeff;
+}
+.qpSettings .boxicon.aqua {
+  color: #0c958f;
+  background: #e6f7f5;
+}
+.qpSettings .boxicon.orange {
+  color: #df8735;
+  background: #fff4e7;
+}
+.qpSettings .boxicon.big {
+  width: 49px;
+  height: 49px;
+}
+.qpSettings .num {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.qpSettings .num span {
+  position: absolute;
+  right: 14px;
+  font-size: 0.86rem;
+  color: var(--sub);
+}
+.qpSettings .num input {
+  padding-right: 48px;
+}
+.qpSettings .num input[type="number"]::-webkit-inner-spin-button {
+  margin-right: 7px;
+}
+.qpSettings .capline {
+  padding-top: 16px;
+  margin-top: 17px;
+  border-top: 1px solid var(--line);
+  font-size: 0.86rem;
+  color: var(--sub);
+}
+.qpSettings .callout {
+  border: 1px solid #e0e9fb;
+  background: #f5f8ff;
+  color: #50658c;
+  gap: 10px;
+  padding: 12px 15px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.qpSettings .callout .icon {
+  color: #5177ce;
+}
+.qpSettings .callout.bad {
+  color: #ab3842;
+  border-color: #f1d5d8;
+  background: #fff6f6;
+}
+.qpSettings .callout.good {
+  background: #f1faf7;
+  border-color: #d9efe6;
+  color: #097359;
+}
+.qpSettings .callout.warn {
+  background: #fff8ed;
+  border-color: #fae6c5;
+  color: #996414;
+}
+.qpSettings .callout.topgap {
+  margin-top: 14px;
+}
+.qpSettings .line .infor {
+  background: #eff3fb;
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 0.85rem;
+  color: #50617c;
+}
+.qpSettings .planname {
+  margin-top: 2px;
+  font-size: 0.83rem;
+  color: var(--sub);
+}
+.qpSettings .seg {
+  display: inline-flex;
+  gap: 3px;
+  border: 1px solid #e8edf5;
+  background: #f3f6fb;
+  padding: 3px;
+  border-radius: 9px;
+  max-width: 100%;
+  flex: none;
+}
+.qpSettings .seg button {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #62728d;
+  padding: 6px 15px;
+  min-height: 31px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.qpSettings .seg button.active {
+  background: #fff;
+  color: var(--p);
+  box-shadow: 0 1px 4px #1b397916;
+}
+.qpSettings .example {
+  margin-top: 19px;
+  border: 1px solid #e1e8f6;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.qpSettings .example .hd,
+.qpSettings .example .sample {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 13px 17px;
+}
+.qpSettings .example .sample span:not(:first-child),
+.qpSettings .example .hd span:not(:first-child) {
+  text-align: right;
+}
+.qpSettings .example .hd {
+  background: #f5f8fd;
+  color: #6b7893;
+  font-size: 0.86rem;
+}
+.qpSettings .example .sample {
+  border-top: 1px solid #edf0f6;
+  font-size: 0.92rem;
+}
+.qpSettings .example.dense .sample {
+  padding-block: 7px;
+}
+.qpSettings .callink {
+  font-weight: 550;
+  color: var(--p);
+  text-align: left;
+}
+.qpSettings .barbg {
+  height: 12px;
+  background: #eef3fc;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+.qpSettings .barbg i {
+  display: block;
+}
+.qpSettings .weights {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+}
+.qpSettings .disabled {
+  opacity: 0.55;
+}
+.qpSettings .activecaption {
+  font-size: 0.85rem;
+  color: #647491;
+}
+.qpSettings .btn.small {
+  height: 34px;
+  font-size: 0.84rem;
+  padding: 0 13px;
+}
+.qpSettings dialog {
+  margin: auto;
+  padding: 0;
+  width: min(526px, 94vw);
+  border-radius: 16px;
+  border: 1px solid #e3e9f4;
+  box-shadow: 0 24px 95px #1225442b;
+  max-height: min(90vh, 930px);
+  background: #fff;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.qpSettings dialog::backdrop {
+  background: #0c1c3c59;
+  backdrop-filter: blur(2px);
+}
+.qpSettings dialog[open] {
+  animation: pop 0.15s ease-out;
+}
+.qpSettings dialog.wide {
+  width: min(625px, 94vw);
+}
+.qpSettings .dlghead {
+  padding: 19px 24px 16px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 3;
+}
+.qpSettings .dlghead .iconbtn {
+  margin-right: -6px;
+}
+.qpSettings .dlgbody {
+  padding: 22px 24px;
+  display: grid;
+  gap: 17px;
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+.qpSettings .dlgbody .note {
+  font-size: 0.875rem;
+}
+.qpSettings .dlgbody p + p {
+  margin-top: 10px;
+}
+.qpSettings .dlgbody .items {
+  margin-top: 0;
+}
+.qpSettings .dlgbody .item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.qpSettings .dlgbody .item:last-child {
+  padding-bottom: 0;
+}
+.qpSettings .dlgfoot {
+  padding: 0 24px 22px;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.qpSettings .kv {
+  justify-content: space-between;
+  padding: 13px 0;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.93rem;
+}
+.qpSettings .kv:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.qpSettings .kv:last-child {
+  padding-bottom: 0;
+}
+.qpSettings .kv b {
+  word-break: break-word;
+  text-align: right;
+  max-width: 63%;
+  font-weight: 550;
+}
+.qpSettings .kv span {
+  color: var(--sub);
+}
+.qpSettings .codeblock {
+  border-radius: 9px;
+  background: var(--soft);
+  padding: 15px;
+  overflow-wrap: anywhere;
+  color: #344765;
+}
+.qpSettings .mini {
+  display: grid;
+  gap: 10px;
+}
+.qpSettings .resline {
+  display: flex;
+  gap: 12px;
+}
+.qpSettings .resline .sub {
+  margin-top: 3px;
+}
+.qpSettings .sampleq {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.qpSettings .quicklink {
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+  color: #345388;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #f4f7fd;
+  border-radius: 7px;
+}
+.qpSettings .quicklink:hover {
+  background: #eaf1ff;
+}
+.qpSettings .labelhint {
+  font-size: 0.8rem;
+  color: var(--sub);
+  font-weight: 400;
+}
+.qpSettings .hidden,
+.qpSettings [hidden] {
+  display: none !important;
+}
+@media (min-width: 1550px) {
+  .qpSettings {
+    width: min(1310px, 89%);
+  }
+  .qpSettings .layout {
+    grid-template-columns: 236px minmax(0, 1fr);
+    gap: 26px;
+  }
+  .qpSettings .modeCard {
+    padding-left: 23px;
+    gap: 20px;
+  }
+  .qpSettings .titlebar {
+    padding-block: 30px 23px;
+  }
+}
+@media (max-width: 1220px) {
+  .qpSettings .layout {
+    gap: 18px;
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .qpSettings {
+    width: 94%;
+  }
+  .qpSettings .modeCard {
+    gap: 11px;
+    padding: 11px 14px;
+  }
+  .qpSettings .modeCard img {
+    width: 72px;
+    height: 65px;
+  }
+  .qpSettings .modeCard p {
+    font-size: 0.82rem;
+  }
+  .qpSettings {
+    --pad: 23px;
+  }
+}
+@media (max-width: 1080px) {
+  .qpSettings .modeCard img {
+    width: 58px;
+    height: 58px;
+  }
+  .qpSettings .modeCard p {
+    font-size: 0.81rem;
+  }
+  .qpSettings .layout {
+    grid-template-columns: 183px minmax(0, 1fr);
+  }
+  .qpSettings .sidebtn {
+    padding-inline: 12px;
+    gap: 11px;
+  }
+}
+@media (max-width: 970px) {
+  .qpSettings .modes,
+  .qpSettings .pair {
+    gap: 14px;
+  }
+  .qpSettings .modeCard img {
+    width: 66px;
+  }
+  .qpSettings .layout {
+    display: block;
+  }
+  .qpSettings aside {
+    margin-bottom: 16px;
+    position: static;
+  }
+  .qpSettings .sideHeading {
+    display: none;
+  }
+  .qpSettings #categories {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    padding: 6px;
+  }
+  .qpSettings .sidebtn {
+    width: auto;
+    flex: none;
+    gap: 7px;
+    min-height: 40px;
+    font-size: 0.9rem;
+    padding: 0 12px;
+    margin-bottom: 0;
+  }
+  .qpSettings .sidebtn svg {
+    width: 17px;
+  }
+  .qpSettings .titlebar {
+    padding: 20px 0 16px;
+  }
+}
+@media (max-width: 680px) {
+  .qpSettings {
+    --pad: 17px;
+    --gap: 14px;
+    --radius: 12px;
+    --control: 43px;
+  }
+  .qpSettings .iconbtn {
+    width: 32px;
+    height: 32px;
+  }
+  .qpSettings {
+    width: 94%;
+  }
+  .qpSettings h1 {
+    font-size: 1.36rem;
+  }
+  .qpSettings h2 {
+    font-size: 1.07rem;
+  }
+  .qpSettings .title {
+    gap: 8px;
+  }
+  .qpSettings .titlebar {
+    padding: 16px 2px 12px;
+    gap: 8px;
+  }
+  .qpSettings #commands {
+    gap: 12px;
+  }
+  .qpSettings #commands .btn {
+    font-size: 0.87rem;
+    min-width: 0;
+    height: 36px;
+    padding: 0 13px;
+  }
+  .qpSettings #commands .link {
+    font-size: 0.85rem;
+  }
+  .qpSettings #commands .link svg {
+    display: none;
+  }
+  .qpSettings .dirty {
+    display: none;
+  }
+  .qpSettings aside {
+    margin-bottom: 12px;
+  }
+  .qpSettings #categories {
+    border-radius: 10px;
+  }
+  .qpSettings .sidebtn {
+    font-size: 0.88rem;
+    min-height: 34px;
+    padding-inline: 10px;
+  }
+  .qpSettings .card {
+    padding: 18px var(--pad);
+  }
+  .qpSettings .modes {
+    gap: 10px;
+    margin-top: 15px;
+    margin-bottom: 18px;
+  }
+  .qpSettings .modeCard {
+    flex-direction: column;
+    gap: 4px;
+    align-items: start;
+    padding: 10px;
+    min-height: 105px;
+  }
+  .qpSettings .modeCard .radio {
+    position: absolute;
+    right: 10px;
+    top: 11px;
+  }
+  .qpSettings .modeCard img {
+    margin-left: 0;
+    width: 52px;
+    height: 41px;
+  }
+  .qpSettings .modeCard b {
+    font-size: 0.95rem;
+  }
+  .qpSettings .modeCard p {
+    font-size: 0.78rem;
+    margin-top: 2px;
+  }
+  .qpSettings .pair,
+  .qpSettings .details .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .qpSettings .field {
+    gap: 7px;
+  }
+  .qpSettings .credrow {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .qpSettings .credrow .btn {
+    padding: 0 11px;
+    font-size: 0.88rem;
+  }
+  .qpSettings .credrow .btn svg {
+    display: none;
+  }
+  .qpSettings .credential {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .qpSettings .credential .change {
+    padding: 0 2px 0 7px;
+    font-size: 0.83rem;
+  }
+  .qpSettings .credential .mask {
+    font-size: 0.86rem;
+    letter-spacing: 1px;
+  }
+  .qpSettings .topgap {
+    margin-top: 15px;
+  }
+  .qpSettings .advhead {
+    margin-top: 17px;
+  }
+  .qpSettings .advhead .link {
+    font-size: 0.83rem;
+    gap: 5px;
+  }
+  .qpSettings .advhead svg {
+    width: 15px;
+  }
+  .qpSettings .item {
+    flex-wrap: wrap;
+    gap: 11px;
+  }
+  .qpSettings .item .info {
+    min-width: 48%;
+  }
+  .qpSettings .item > .select,
+  .qpSettings .item > .num,
+  .qpSettings .item > .control {
+    width: 100%;
+  }
+  .qpSettings .item > .seg {
+    flex-wrap: wrap;
+  }
+  .qpSettings .item .seg button {
+    font-size: 0.84rem;
+    padding: 5px 10px;
+  }
+  .qpSettings .item .info h3 {
+    font-size: 0.93rem;
+  }
+  .qpSettings .item p,
+  .qpSettings .subtl,
+  .qpSettings .item .info .sub {
+    font-size: 0.84rem;
+  }
+  .qpSettings .boxicon {
+    width: 35px;
+    height: 35px;
+  }
+  .qpSettings .boxicon svg {
+    width: 19px;
+  }
+  .qpSettings .status {
+    font-size: 0.79rem;
+  }
+  .qpSettings .weights {
+    grid-template-columns: 1fr 1fr;
+  }
+  .qpSettings .capline {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .qpSettings .dlghead {
+    padding: 15px 17px 12px;
+  }
+  .qpSettings .dlgbody {
+    padding: 17px;
+  }
+  .qpSettings .dlgfoot {
+    padding: 0 17px 18px;
+  }
+  .qpSettings .example .hd,
+  .qpSettings .example .sample {
+    padding: 10px;
+    font-size: 0.81rem;
+  }
+  .qpSettings .example .hd {
+    font-size: 0.78rem;
+  }
+  .qpSettings .callout {
+    font-size: 0.835rem;
+    align-items: start;
+  }
+  .qpSettings .callout svg {
+    margin-top: 3px;
+  }
+}
+@media (max-width: 390px) {
+  .qpSettings .title .preview {
+    font-size: 0;
+    padding: 2px;
+    gap: 0;
+  }
+  .qpSettings .title .preview svg {
+    display: block;
+  }
+  .qpSettings .modeCard p {
+    font-size: 0.76rem;
+  }
+  .qpSettings .credential .mask {
+    letter-spacing: 0;
+  }
+  .qpSettings #commands .link {
+    font-size: 0.81rem;
+  }
+  .qpSettings .sectionhead {
+    gap: 8px;
+  }
+  .qpSettings .credrow .btn {
+    padding: 0 9px;
+  }
+  .qpSettings .iconbtn {
+    width: 29px;
+  }
+  .qpSettings .credential .iconbtn {
+    width: 22px;
+  }
+  .qpSettings .modeCard {
+    padding: 9px;
+  }
+  .qpSettings .sidebtn {
+    min-height: 35px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qpSettings *,
+  .qpSettings *:before,
+  .qpSettings *:after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+.qpSettings .link.note-link {
+  color: #4365af;
+}
+@media (max-width: 450px) {
+  .qpSettings .modeCard p {
+    font-size: 0.775rem;
+  }
+  .qpSettings .dlgfoot .btn {
+    padding: 0 11px;
+    font-size: 0.83rem;
+  }
+}
+.gearOn {
+  color: var(--p);
+  background: var(--pale);
+}
+.workRoot.reverse {
+  --red: #009876;
+  --green: #e5464c;
+}
+.workRoot.dense td {
+  height: 36px !important;
+  padding-block: 4px !important;
+}
+.qpSettings {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.qpSettings #pane {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.qpSettings .credential input {
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 15px;
+}
+.qpSettings .item .boxicon svg {
+  width: 21px;
+}
+.qpSettings .line {
+  display: flex;
+}
+.qpSettings .select select {
+  font-weight: 400;
+}
+.qpSettings .titlebar {
+  position: sticky;
+}
+.qpSettings .modeCard .radio {
+  display: grid;
+}
+.qpSettings .seg button {
+  height: auto;
+}
+.qpSettings .iconbtn {
+  background: transparent;
+}
+.qpSettings dialog .iconbtn {
+  margin: 0;
+}
+.qpSettings .num {
+  font-family: inherit;
+}
+.qpSettings a {
+  cursor: pointer;
+}
+body:has(.qpSettings dialog[open]) {
+  overflow: hidden;
+}
+@media (max-width: 680px) {
+  .qpSettings .title .link {
+    font-size: 0;
+  }
+  .qpSettings .credential {
+    min-width: 155px;
+  }
+}

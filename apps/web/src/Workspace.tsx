@@ -28,19 +28,27 @@ import {
   Method,
   results,
   summary,
+  studyStocks,
   changeReason,
+  transfers,
+  retainedReason,
+  periodShift,
+  rank,
   difference,
   observeLine,
   sinceResearch,
   comparePeriod,
 } from "./research";
+import { Backtest } from "./Performance";
+import { Alerts } from "./Alerts";
+import { prefs } from "./preferences";
 import { Paths, colors } from "./Charts";
 import { financeDemo } from "./Stock";
 import { useMethod } from "./Screen";
 
 export function Compare({ w }: Props) {
   const [idx, set] = useState(0);
-  const [n, setN] = useState(1);
+  const [n, setN] = useState(prefs.research.period === 20 ? 1 : 0);
   const rows = (
     w.basket.length
       ? w.basket
@@ -89,7 +97,9 @@ export function Compare({ w }: Props) {
                   <i className="dot" style={{ color: colors[i] }} />
                   {s.name}
                 </h2>
-                <small className="hint">{codeText(s.code)}</small>
+                {prefs.display.code && (
+                  <small className="hint">{codeText(s.code)}</small>
+                )}
               </div>
               <div className="split mt12">
                 <b className="f20 num">{fmt(s.close)}</b>
@@ -259,11 +269,15 @@ function Follow({ w, item }: Props & { item: Saved }) {
     const prior = results(start, q).rows,
       next = results(w.d, q).rows;
     const diff = difference(prior, next);
-    const names = new Map(start.stocks.map((s) => [s.code, s]));
+    const names = new Map(studyStocks(start, q).map((s) => [s.code, s]));
+    const now = new Map(studyStocks(w.d, q).map((s) => [s.code, s]));
     const changes = [diff.added, diff.removed, diff.kept];
+    const changed = transfers(names, diff.kept, q);
     const current = w.d.date === item.date;
     const list = view
-      ? changes[view - 1]
+      ? view === 4
+        ? changed
+        : changes[view - 1]
       : [...diff.added, ...diff.removed, ...diff.kept];
     return (
       <>
@@ -299,6 +313,9 @@ function Follow({ w, item }: Props & { item: Saved }) {
                 " 只。相同条件下仅改变研究日。"}
           </div>
           {!current && (
+            <div className="note mt12">{periodShift(start, w.d, q)}</div>
+          )}
+          {!current && (
             <div className="three grid mt16">
               {changes.map((items, i) => (
                 <button
@@ -320,7 +337,13 @@ function Follow({ w, item }: Props & { item: Saved }) {
               <Seg
                 idx={view}
                 set={setView}
-                labels={["全部", "新进", "移出", "留存"]}
+                labels={[
+                  "全部",
+                  "新进",
+                  "移出",
+                  "留存",
+                  ...(changed.length ? ["入选理由变化 " + changed.length] : []),
+                ]}
               />
             )}
           </div>
@@ -338,13 +361,15 @@ function Follow({ w, item }: Props & { item: Saved }) {
               <tbody>
                 {list.slice(0, limit).map((s) => {
                   const x = names.get(s.code),
-                    y = w.map.get(s.code),
+                    y = now.get(s.code),
                     added = diff.added.includes(s),
                     removed = diff.removed.includes(s);
                   const reason =
                     added || removed
                       ? changeReason(x, y, q, w.demo)
-                      : "符合研究条件";
+                      : current
+                        ? "保存日入选"
+                        : retainedReason(x!, y!, q);
                   return (
                     <tr key={s.code}>
                       <td className="left">
@@ -359,8 +384,8 @@ function Follow({ w, item }: Props & { item: Saved }) {
                               ? "移出"
                               : "留存"}
                       </td>
-                      <td>{x?.trend ?? "—"}</td>
-                      <td>{y?.trend ?? "—"}</td>
+                      <td>{x ? (rank(x, q, "trend") ?? "—") : "—"}</td>
+                      <td>{y ? (rank(y, q, "trend") ?? "—") : "—"}</td>
                       <td
                         style={{
                           whiteSpace: "normal",
@@ -399,8 +424,23 @@ function Follow({ w, item }: Props & { item: Saved }) {
       <div className="card pad">
         <div className="split">
           <h2>{item.name}</h2>
-          <Link onClick={() => w.inspect(code)}>查看公司</Link>
+          <Link onClick={() => w.inspect(code, watch.event ? 2 : 0)}>
+            {watch.event ? "查看后续公告" : "查看公司"}
+          </Link>
         </div>
+        {watch.event && (
+          <p className="mt12">
+            {watch.published}　
+            <a
+              className="blue"
+              target="_blank"
+              rel="noreferrer"
+              href={watch.url}
+            >
+              {watch.event} · 公告原文 ↗
+            </a>
+          </p>
+        )}
         <div className="insight mt16">
           以 {item.date} 收盘 {fmt(base.close)} 元为基准，观察区间{" "}
           {fmt(watch.low)} 至 {fmt(watch.high)}{" "}
@@ -560,8 +600,14 @@ export function Tracking({ w }: Props) {
               <div className="grow">
                 <b>{t.name}</b>
                 <div className="muted f12 mt8">
-                  {t.query ? "保存条件" : t.watch ? "情景跟踪" : "固定名单"} ·{" "}
-                  {t.date}
+                  {t.query
+                    ? "保存条件"
+                    : t.watch?.event
+                      ? "公告跟踪"
+                      : t.watch
+                        ? "情景跟踪"
+                        : "固定名单"}{" "}
+                  · {t.date}
                 </div>
               </div>
             </button>
@@ -571,6 +617,12 @@ export function Tracking({ w }: Props) {
           </div>
         </aside>
         <div className="stack">
+          {prefs.alarms.on && item && (
+            <div className="card pad">
+              <h3 className="mb16">跟踪提醒</h3>
+              <Alerts w={w} />
+            </div>
+          )}
           {item ? (
             <Follow key={item.id} w={w} item={item} />
           ) : (
@@ -613,6 +665,7 @@ export function Lab({ w }: Props) {
           组合条件
         </button>
       </div>
+      <Backtest w={w} />
       <div className="grid three catalog">
         {(Object.keys(methods) as Method[]).map((m, k) => (
           <section key={m} className="card pad">
@@ -652,7 +705,7 @@ export function Lab({ w }: Props) {
       <section className="card pad">
         <div className="cardhead">
           <h2>同池对照 · 趋势前十</h2>
-          <span className="muted f13">当日横截面 · 历史策略回测尚未接通</span>
+          <span className="muted f13">当日横截面 · 原版四因子基准</span>
         </div>
         <div className="tablebox">
           <table>

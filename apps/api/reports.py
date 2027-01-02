@@ -68,6 +68,7 @@ def financials(d, stocks):
     stocks["annualCash"] = annual.iloc[:, -1] / 1e8
     income = df[df.statement == "INCOME"].set_index("code")
     cur = income[income.period == info["period"]].reindex(stocks.index)
+    stocks["filing"] = income.groupby(level=0).period.max().reindex(stocks.index)
     before = income[income.period == info["previous"]].profit.reindex(stocks.index)
     ranked = cur.revenue.groupby(stocks.sector)
     stocks["revenueRank"] = ranked.rank(method="min", ascending=False, pct=True) * 100
@@ -142,13 +143,15 @@ def notices(d, code):
         if stock not in [subject["stock_code"] for subject in row["codes"]]:
             continue
         stamp = (row.get("display_time") or "")[:19]
-        if not stamp:
-            stamp = row["notice_date"][:10] + " 23:59:59"
+        date_only = len(stamp) <= 10
+        if date_only:
+            stamp = (stamp or row["notice_date"])[:10] + " 23:59:59"
         if stamp > d + " 15:00:00":
             continue
         items.append(
             dict(
                 time=stamp,
+                dateOnly=date_only,
                 title=row["title"],
                 url=f"https://data.eastmoney.com/notices/detail/{stock}/{row['art_code']}.html",
             )

@@ -27,9 +27,12 @@ import {
   summary,
   results,
   sorted,
+  studyStocks,
   sec,
 } from "./research";
 
+import type { Report } from "./Reports";
+import { prefs, route, Config, Task } from "./preferences";
 export const nav = [
   ["market", "市场总览"],
   ["screen", "智能选股"],
@@ -47,10 +50,18 @@ export type Save = {
   demo: boolean;
   query?: Query;
   ids?: string[];
-  watch?: { low: number; high: number; event?: string };
+  watch?: {
+    low: number;
+    high: number;
+    event?: string;
+    published?: string;
+    url?: string;
+  };
   prices: Record<string, number>;
 };
 export type Dates = {
+  config: Config;
+  allowAuto: boolean;
   reportsVersion?: string;
   assistant?: { available: boolean; name: string };
   history: string[];
@@ -85,12 +96,19 @@ export function useWork(
   d: Day,
   dates: Dates,
   onDate: (d: string) => void,
-  refresh: () => void,
+  refresh: (manual?: boolean) => void,
 ) {
   const demo = simulated(d),
     source = windowFor(d.date, dates),
     options = dates[source];
-  const [page, setPage] = useState(location.hash.slice(1) || "market");
+  const [settings, setSettings] = useState(location.hash === "#settings");
+  const [page, setPage] = useState(
+    location.hash === "#settings"
+      ? prefs.research.landing
+      : location.hash.slice(1) || prefs.research.landing,
+  );
+  const canUse = (task: Task) =>
+    !!route(dates.config.ai, task).vendor || !!dates.assistant?.available;
   const [panel, setPanel] = useState<Panel>({ kind: "" });
   const [q, setQ] = useState<Query>(() => fresh(demo));
   const [active, setActive] = useState(
@@ -101,7 +119,7 @@ export function useWork(
       results(d, fresh(demo)).rows.find((s) => s.stage === "上行回调")?.code ||
       d.stocks[0].code,
   );
-  const [mode, setMode] = useState(0),
+  const [mode, setMode] = useState(prefs.research.start),
     [view, setView] = useState(0),
     [stockTab, setStockTab] = useState(0);
   const [sort, setSort] = useState<Sort>("original"),
@@ -135,10 +153,26 @@ export function useWork(
   const [saved, setSaved] = useState<Save[]>(() =>
     JSON.parse(localStorage.getItem("qp-saved-v2") || "[]"),
   );
+  const [financial, setFinancial] = useState<{
+    id: string;
+    data: Report | null;
+  }>();
+  const reportId = d.date + "/" + active;
+  useEffect(() => {
+    if (page !== "stock" || demo) return;
+    let alive = true;
+    fetch("/api/financials/" + reportId)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => alive && setFinancial({ id: reportId, data }))
+      .catch(() => alive && setFinancial({ id: reportId, data: null }));
+    return () => {
+      alive = false;
+    };
+  }, [page, reportId, dates.reportsVersion]);
   const [savedId, setSavedId] = useState("");
   const [tip, setTip] = useState("");
   const [previous, setPrevious] = useState<Day>();
-  const map = new Map(d.stocks.map((s) => [s.code, s]));
+  const map = new Map(studyStocks(d, q).map((s) => [s.code, s]));
   const stock = map.get(active) ?? d.stocks[0];
   const sector = d.sectors.find((s) => s.id === industry) || d.sectors[0];
   const result = results(d, q);
@@ -170,11 +204,14 @@ export function useWork(
   }, [tip]);
   useEffect(() => {
     const fn = () => {
-      setPage(location.hash.slice(1) || "market");
+      const site = location.hash.slice(1);
+      setSettings(site === "settings");
+      if (site !== "settings") setPage(site || prefs.research.landing);
       setPanel({ kind: "" });
       scrollTo(0, 0);
     };
     const key = (e: KeyboardEvent) => {
+      if (location.hash === "#settings") return;
       if (e.key === "Escape") close();
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
@@ -197,7 +234,8 @@ export function useWork(
   }
   function go(t: string) {
     location.hash = t;
-    setPage(t);
+    setSettings(t === "settings");
+    if (t !== "settings") setPage(t);
     close();
     scrollTo(0, 0);
   }
@@ -242,7 +280,7 @@ export function useWork(
   function reset(next: Query = fresh(demo)) {
     setOrigin(null);
     apply(next, false);
-    setMode(0);
+    setMode(prefs.research.start);
     setView(0);
     setSort("original");
     setChosen(
@@ -357,6 +395,8 @@ export function useWork(
     restore,
     active,
     page,
+    settings,
+    canUse,
     go,
     open,
     close,
@@ -371,6 +411,7 @@ export function useWork(
     setUnparsed,
     execute,
     stockQuestion,
+    report: financial?.id === reportId ? financial.data : undefined,
     mode,
     setMode,
     view,
@@ -485,11 +526,14 @@ export function Ask({
             set(e.target.value);
           }}
         />
-        {w.dates.assistant?.available && (
+        {w.canUse("interpret") && (
           <button
             type="button"
             className="modelButton"
-            title="本机生成结构化条件预览"
+            title={
+              "生成结构化条件预览 · " +
+              route(w.dates.config.ai, "interpret").name
+            }
             disabled={!value.trim()}
             onClick={() => w.open("intent", value.trim())}
           >
@@ -670,7 +714,9 @@ export function useBars(d: string, codes: string[]) {
 export const SmallName = ({ w, s }: Props & { s: Security }) => (
   <button className="left" onClick={() => w.inspect(s.code)}>
     <b>{s.name}</b>
-    <div className="f12 hint num">{codeText(s.code)}</div>
+    {prefs.display.code && (
+      <div className="f12 hint num">{codeText(s.code)}</div>
+    )}
   </button>
 );
 export const Change = ({ x }: { x: number | null }) => (

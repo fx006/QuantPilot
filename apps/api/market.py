@@ -79,7 +79,7 @@ def percentile(s):
     return (s.rank(method="average") - 1) * (100 / (n - 1)) if n > 1 else s * np.nan
 
 
-def rank_methods(rows, group=None):
+def rank_methods(rows, group=None, components=None):
     """行业分位原样赋给个股。后三项在当前比较池内重新计算。"""
     pool = rows.dropna(subset=["sectorScore", "excess", "highRatio", "activity", "r20"])
 
@@ -88,12 +88,13 @@ def rank_methods(rows, group=None):
             return pool.groupby(group)[c].transform(percentile)
         return percentile(pool[c])
 
-    score = (
-        0.3 * pool.sectorScore
-        + 0.3 * pct("excess")
-        + 0.2 * pct("highRatio")
-        + 0.2 * pct("activity")
-    )
+    excess, high, activity = pct("excess"), pct("highRatio"), pct("activity")
+    score = 0.3 * pool.sectorScore + 0.3 * excess + 0.2 * high + 0.2 * activity
+    if components is not None:
+        parts = pd.concat([pool.sectorScore, excess, high, activity], axis=1).dropna()
+        components["localParts" if group else "parts"] = pd.Series(
+            parts.values.tolist(), index=parts.index
+        )
 
     def rank(series):
         ranked = series.groupby(pool[group]) if group else series
@@ -334,9 +335,9 @@ class History:
         q["wins"] = group.map(s.wins)
         eligible = (price.count() == 60) & self.r1.loc[d].notna()
         active = q.loc[eligible.reindex(q.index)]
-        q["score"], q["trend"], q["momentum"] = rank_methods(active)
+        q["score"], q["trend"], q["momentum"] = rank_methods(active, components=q)
         q["localScore"], q["localTrend"], q["localMomentum"] = rank_methods(
-            active, "sector"
+            active, "sector", q
         )
         q["localR20"] = (
             q.r20.where(q.r1.notna()).groupby(group).rank(ascending=False, method="min")
@@ -429,6 +430,40 @@ class History:
             finance=financials(d, q),
             stocks=records(q),
         )
+
+    @lru_cache(36)
+    def outcomes(self, start, n):
+        """固定研究日行业成员，以可比收盘计算区间涨跌，停牌终点单列。"""
+        i = self.days.index(start)
+        end = self.days[i + n]
+        window = self.chain.iloc[i : i + n + 1]
+        valid = (
+            window.notna().all() & self.r1.loc[start].notna() & self.r1.loc[end].notna()
+        )
+        change = 100 * (window.iloc[-1] / window.iloc[0] - 1).where(valid)
+        change = change.mask(change.abs() < 1e-8, 0)
+        peers = change.groupby(self.members(start).industry).transform("median")
+        return change, peers
+
+    def forward(self, start, codes, through):
+        i = self.days.index(start)
+        result = {}
+        for n in [1, 3, 5]:
+            if i + n > self.days.index(through):
+                continue
+            change, peers = self.outcomes(start, n)
+            result[n] = dict(
+                date=self.days[i + n],
+                rows={
+                    code: [
+                        float(change[code]),
+                        None if pd.isna(peers[code]) else float(peers[code]),
+                    ]
+                    for code in codes
+                    if code in change and pd.notna(change[code])
+                },
+            )
+        return result
 
     def review(self, start, code, through):
         """情景只需单股后续收盘与阶段，避免为五天各跑一次全池排名。"""

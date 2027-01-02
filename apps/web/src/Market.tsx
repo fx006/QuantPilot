@@ -29,14 +29,19 @@ import {
   realQ,
   difference,
 } from "./research";
+import { prefs, money } from "./preferences";
 import { Spark, Heat, Chart } from "./Charts";
 
 function startFrom(w: Work, id: string, trend = false) {
-  const q = { ...fresh(w.demo), industry: id };
+  const q = {
+    ...fresh(w.demo),
+    industry: id,
+    local: prefs.rules.scope === "行业内重排",
+  };
   if (trend) {
     q.rules = [];
     q.methods = ["trend"];
-    q.text = "四因子趋势前十";
+    q.text = "四因子趋势前" + prefs.rules.trend;
     q.local = true;
   }
   w.reset(q);
@@ -613,7 +618,7 @@ export function SectorPage({ w }: Props) {
                   <td>
                     <Change x={t.r1} />
                   </td>
-                  <td>{fmt(t.amount / 1e8)} 亿</td>
+                  <td>{money(t.amount)}</td>
                   <td>
                     <Change x={t.r20} />
                   </td>

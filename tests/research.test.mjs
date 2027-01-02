@@ -5,6 +5,12 @@ import {
   fresh,
   toQuery,
   parseQuestion,
+  editQuery,
+  queryContext,
+  retainedReason,
+  transfers,
+  studyStocks,
+  rank,
   namedCompanies,
   boardComparison,
   changeReason,
@@ -177,4 +183,58 @@ test("复权尾差在观察线等值判断中采用同一精度", () => {
   );
   assert.equal(result.broken, true);
   assert.equal(result.distance, "等于前低");
+});
+
+test("局部追问只改点名项，原问句、固定成员和各自名额独立保留", () => {
+  const q = parse(
+    "主板或创业板，非ST，近20日跑赢同行，四因子趋势前100名和纯动量前80名的并集",
+  );
+  const intersection = editQuery(
+    q,
+    { remove: [], ranks: {}, join: "intersection" },
+    [],
+  );
+  assert.equal(intersection.union, false);
+  assert.deepEqual(intersection.rules, q.rules);
+  const selected = { ...q, subset: ["a", "b"], subsetSource: "result" };
+  const revised = editQuery(selected, { remove: [], ranks: { trend: 50 } }, []);
+  assert.deepEqual(revised.limits, { trend: 50, momentum: 80 });
+  assert.ok(revised.union);
+  assert.deepEqual(revised.subset, selected.subset);
+  assert.equal(q.limits.trend, 100);
+  const context = queryContext(selected, "只改趋势");
+  assert.equal(context.current.join, "union");
+  assert.equal(context.current.subset, undefined);
+  const text = "非ST，近20日收益率低于-5%，市盈率低于18.5倍";
+  assert.equal(queryContext(q, text).current, undefined);
+  assert.deepEqual(parse(text, q).rules, [
+    clause("st"),
+    clause("r20", -5, "<"),
+    clause("pe", 18.5, "<"),
+  ]);
+});
+test("入选理由变化是留存的子集，个人权重不改原版趋势", () => {
+  const q = parse("四因子趋势前100名和纯动量前80名的并集");
+  const a = { code: "a", trend: 1, momentum: 24, parts: [100, 80, 90, 20] };
+  const b = { code: "b", trend: 2, momentum: 68, parts: [20, 40, 80, 60] };
+  const next = { ...a, trend: 280, momentum: 23 };
+  assert.deepEqual(
+    transfers(
+      new Map([
+        ["a", a],
+        ["b", b],
+      ]),
+      [next, b],
+      q,
+    ),
+    [next],
+  );
+  assert.match(
+    retainedReason(a, next, q),
+    /两榜都有 → 仅动量.*1 → 280.*24 → 23.*前 80/,
+  );
+  const own = { ...q, weights: [0, 0, 0, 100] };
+  const rows = studyStocks({ ...day, stocks: [a, b] }, own);
+  assert.equal(rank(rows[1], own, "trend"), 1);
+  assert.equal(rank(b, q, "trend"), 2);
 });

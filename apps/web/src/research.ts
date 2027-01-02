@@ -1,3 +1,4 @@
+import { prefs } from "./preferences.ts";
 export type Num = number | null;
 export type Bar = {
   date: string;
@@ -42,6 +43,11 @@ export type Security = {
   localMomentum: Num;
   localR20: Num;
   sectorScore: Num;
+  parts?: number[];
+  localParts?: number[];
+  personalRank?: number;
+  personalScore?: number;
+  filing?: string;
   activity: Num;
   highRatio: Num;
   excess: Num;
@@ -122,10 +128,13 @@ export type Day = {
   }[];
 };
 export const simulated = (d: Day) => d.source === "示例";
-export const fmt = (x: Num | undefined, n = 2) =>
+export const fmt = (x: Num | undefined, n = prefs.display.digits) =>
   x == null ? "—" : x.toFixed(n);
-export const signed = (x: Num | undefined, n = 2, suffix = "%") =>
-  x == null ? "—" : (x > 0 ? "+" : "") + fmt(x, n) + suffix;
+export const signed = (
+  x: Num | undefined,
+  n = prefs.display.digits,
+  suffix = "%",
+) => (x == null ? "—" : (x > 0 ? "+" : "") + fmt(x, n) + suffix);
 export const tone = (v: Num) =>
   v == null || v === 0 ? "muted" : v > 0 ? "up" : "down";
 export const codeText = (code: string) => code.replace(/^(sh|sz)\./, "");
@@ -186,6 +195,7 @@ export type Query = {
   union: boolean;
   k: number;
   limits?: Record<BoardMethod, number>;
+  weights?: number[];
   industry: string;
   local: boolean;
   subset: string[] | null;
@@ -244,9 +254,10 @@ export function fresh(demo: boolean): Query {
       : [clause("wins"), clause("pull")],
     logic: "and",
     methods: [],
-    union: false,
+    union: prefs.rules.join === "并集",
     k: 10,
-    limits: { trend: 10, momentum: 10 },
+    limits: { trend: prefs.rules.trend, momentum: prefs.rules.momentum },
+    weights: !demo && prefs.rules.factor ? [...prefs.rules.weights] : undefined,
     industry: "",
     local: false,
     subset: null,
@@ -264,10 +275,51 @@ export const stageList = [
   "震荡整理",
   "方向未明",
 ];
+// 个人方案只在引擎原池内对四项既有分位重新加权。基准字段和历史方案分别保留。
+const customCache = new WeakMap<Day, Map<string, Security[]>>();
+export function studyStocks(d: Day, q: Query) {
+  const weights = q.weights;
+  if (!weights || simulated(d) || weights.join() === "30,30,20,20")
+    return d.stocks;
+  const id = (q.local ? q.industry : "market") + ":" + weights.join();
+  const cache = customCache.get(d) ?? new Map<string, Security[]>();
+  if (!cache.has(id)) {
+    const pool: Security[] = [];
+    const rows = d.stocks.map((s) => {
+      const parts = q.local ? s.localParts : s.parts;
+      if (!parts || (q.local && s.sector !== q.industry)) return s;
+      const copy = {
+        ...s,
+        personalScore: parts.reduce(
+          (sum, n, i) => sum + n * (weights[i] / 100),
+          0,
+        ),
+      };
+      pool.push(copy);
+      return copy;
+    });
+    pool
+      .sort((a, b) => b.personalScore! - a.personalScore!)
+      .forEach((s, i) => (s.personalRank = i + 1));
+    cache.set(id, rows);
+    customCache.set(d, cache);
+  }
+  return cache.get(id)!;
+}
 export const rank = (s: Security, q: Query, kind: "trend" | "momentum") =>
-  q.local ? (kind === "trend" ? s.localTrend : s.localMomentum) : s[kind];
+  kind === "trend" && q.weights && s.personalRank != null
+    ? s.personalRank
+    : q.local
+      ? kind === "trend"
+        ? s.localTrend
+        : s.localMomentum
+      : s[kind];
 export const score = (s: Security, q: Query) =>
-  q.local ? (s.localScore ?? s.score) : s.score;
+  q.weights && s.personalScore != null
+    ? s.personalScore
+    : q.local
+      ? (s.localScore ?? s.score)
+      : s.score;
 type Truth = boolean | null;
 function combine(values: Truth[], or: boolean): Truth {
   if (values.length === 0) return true;
@@ -345,7 +397,9 @@ export function withLimit(q: Query, m: BoardMethod, n: number): Query {
 }
 export function methodLabel(q: Query, m: Method) {
   return (
-    methods[m] +
+    (m === "trend" && q.weights
+      ? "个人趋势 " + q.weights.join("/") + "%"
+      : methods[m]) +
     (isBoard(m)
       ? " · " + (q.local ? "行业" : "全市场") + "前 " + limit(q, m)
       : "")
@@ -423,7 +477,7 @@ export function results(d: Day, q: Query) {
     total = 0;
   const rows: Security[] = [];
   const subset = q.subset ? new Set(q.subset) : null;
-  for (const s of d.stocks) {
+  for (const s of studyStocks(d, q)) {
     if (subset && !subset.has(s.code)) continue;
     if (q.local && q.industry !== s.sector) continue;
     total++;
@@ -458,7 +512,7 @@ export function results(d: Day, q: Query) {
     !q.local && q.industry ? rows.filter((s) => s.sector === q.industry) : rows;
   return { rows: filtered, base: rows.length, ord, unknown, total };
 }
-function median(values: Num[]) {
+export function median(values: Num[]) {
   const data = values
     .filter((n): n is number => n != null)
     .sort((a, b) => a - b);
@@ -609,7 +663,7 @@ const metricPattern = new RegExp(
   "gi",
 );
 const periodPattern = new RegExp(
-  "(?:近|最近|过去)?(\\d+)?(?:个?交易日|日|天)?(涨跌幅|涨幅|涨跌|振幅|行业超额)(" +
+  "(?:近|最近|过去)?(\\d+)?(?:个?交易日|日|天)?(涨跌幅|涨幅|涨跌|收益率|收益|振幅|行业超额)(" +
     opPattern +
     ")(-?\\d+(?:\\.\\d+)?)(个百分点|pp|%)?",
   "gi",
@@ -688,7 +742,7 @@ export function parseQuestion(
   if (!query) return parsed;
   if (peerScope) {
     query.industry = subject!.sector!;
-    query.local = false;
+    query.local = prefs.rules.scope === "行业内重排";
   }
   if (ors.length) {
     query.rules = flattenGroups([...ors, ...ruleGroups(query)]);
@@ -708,11 +762,9 @@ function parseSimple(
   const normalized = text.normalize("NFKC").replace(/\s+/g, "");
   const full = /全部范围|全市场|沪深全部|重新筛选|重新查询/.test(normalized);
   const follow =
+    prefs.research.follow &&
     !full &&
-    (base.subset !== null ||
-      /其中|这些|勾选|已选|在此基础上|继续筛|再加|再筛|再看|改为|改成|调到|重排|重新排名|放宽|收紧|换成|改到|换到|全行业/.test(
-        normalized,
-      ));
+    (base.subset !== null || isFollowup(normalized));
   const q: Query = follow
     ? { ...base, methods: [...base.methods], rules: [...base.rules], text }
     : { ...fresh(simulated(d)), text, rules: [] };
@@ -754,6 +806,7 @@ function parseSimple(
       : undefined);
   if (sector) {
     q.industry = sector.id;
+    if (!follow) q.local = prefs.rules.scope === "行业内重排";
     found = true;
     rest = rest.replace(
       rest.includes(sector.full)
@@ -1041,4 +1094,159 @@ export function changeReason(
     return [old.label + "　" + value(old) + " → " + value(next)];
   });
   return reason.join(" · ") || "比较范围或成员变化";
+}
+
+export function isFollowup(text: string) {
+  return /其中|这些|勾选|已选|在此基础上|继续筛|再加|再筛|再看|改为|改成|调到|重排|重新排名|放宽|收紧|换成|改到|换到|全行业|刚才|上次|原来|上面|之前|不变|保留|只改|加上|删掉|移除|切换|调整/.test(
+    text,
+  );
+}
+export function queryContext(q: Query, question: string) {
+  const r = prefs.rules;
+  return {
+    scope: q.subset
+      ? (q.subsetSource === "picked" ? "勾选" : "当前结果") +
+        " " +
+        q.subset.length +
+        " 只"
+      : "全部范围",
+    defaults: {
+      trend: r.trend,
+      momentum: r.momentum,
+      join: r.join === "交集" ? "intersection" : "union",
+    },
+    current:
+      prefs.research.follow && (q.subset || isFollowup(question))
+        ? {
+            groups: ruleGroups(q).map((g) =>
+              g.map((c) => [c.key, c.op, c.value]),
+            ),
+            ranks: Object.fromEntries(
+              q.methods.filter(isBoard).map((m) => [m, limit(q, m)]),
+            ),
+            join: q.union ? "union" : "intersection",
+            industry: q.industry || undefined,
+            rerank: q.local || undefined,
+            strategies:
+              q.methods.filter((m) => !isBoard(m)).join(",") || undefined,
+          }
+        : undefined,
+  };
+}
+
+export type Patch = {
+  ranks: Partial<Record<BoardMethod, number>>;
+  join?: "intersection" | "union" | null;
+  remove: string[];
+};
+export function editQuery(base: Query, patch: Patch, changes: Clause[][]) {
+  const remove = new Set(patch.remove);
+  let q = { ...base, methods: base.methods.filter((m) => !remove.has(m)) };
+  if (patch.join) q.union = patch.join === "union";
+  for (const m of ["trend", "momentum"] as const) {
+    const k = patch.ranks[m];
+    if (k === undefined) continue;
+    if (!Number.isInteger(k) || k < 1) throw Error("榜单名额必须是正整数。");
+    if (!q.methods.includes(m)) q.methods.push(m);
+    q = withLimit(q, m, k);
+  }
+  const keys = new Set(changes.flat().map((c) => c.key));
+  const keep = ruleGroups(base)
+    .map((g) => g.filter((c) => !remove.has(c.key) && !keys.has(c.key)))
+    .filter((g) => g.length);
+  q.rules = flattenGroups([...keep, ...changes]);
+  q.logic = "and";
+  return q;
+}
+export function queryDiff(old: Query, q: Query) {
+  const diff: string[] = [];
+  if (old.union !== q.union && q.methods.length > 1)
+    diff.push(q.union ? "交集 → 并集" : "并集 → 交集");
+  for (const m of q.methods) {
+    if (!old.methods.includes(m)) diff.push("增加" + methodLabel(q, m));
+    else if (isBoard(m) && limit(old, m) !== limit(q, m))
+      diff.push(methods[m] + "前 " + limit(old, m) + " → 前 " + limit(q, m));
+  }
+  for (const m of old.methods)
+    if (!q.methods.includes(m)) diff.push("移除" + methods[m]);
+  const a = ruleGroups(old).map(groupLabel),
+    b = ruleGroups(q).map(groupLabel);
+  for (const g of a) if (!b.includes(g)) diff.push("移除" + g);
+  for (const g of b) if (!a.includes(g)) diff.push("加入" + g);
+  if (
+    old.industry !== q.industry ||
+    old.local !== q.local ||
+    old.subset !== q.subset
+  )
+    diff.push("调整范围");
+  return diff.join(" · ");
+}
+
+export const dual = (q: Query) =>
+  q.methods.includes("trend") && q.methods.includes("momentum");
+export function groupOf(s: Security, q: Query) {
+  const t = methodHit(s, "trend", q, false),
+    m = methodHit(s, "momentum", q, false);
+  return t && m ? "两榜都有" : t ? "仅趋势" : m ? "仅动量" : "两榜均未入选";
+}
+export function retainedReason(x: Security, y: Security, q: Query) {
+  if (!dual(q)) return "持续满足研究条件";
+  const before = groupOf(x, q),
+    now = groupOf(y, q);
+  const moves = (m: BoardMethod) =>
+    (rank(x, q, m) ?? "—") + " → " + (rank(y, q, m) ?? "—");
+  const why = q.methods
+    .filter(isBoard)
+    .filter((m) => methodHit(y, m, q, false))
+    .map((m) => methods[m] + "前 " + limit(q, m))
+    .join("、");
+  return (
+    before +
+    " → " +
+    now +
+    "。趋势 " +
+    moves("trend") +
+    " 名，动量 " +
+    moves("momentum") +
+    " 名。" +
+    (why ? "仍满足" + why + "。" : "由其他策略入选。")
+  );
+}
+export function transfers(
+  prior: Map<string, Security>,
+  kept: Security[],
+  q: Query,
+) {
+  return dual(q)
+    ? kept.filter((s) => groupOf(prior.get(s.code)!, q) !== groupOf(s, q))
+    : [];
+}
+export function periodShift(start: Day, end: Day, q: Query) {
+  if (
+    !q.rules.some((c) => c.key === "positive" || c.key === "income") &&
+    !q.methods.includes("quality")
+  )
+    return "";
+  const a = start.finance,
+    b = end.finance;
+  if (a?.period === b?.period && a?.years.at(-1) === b?.years.at(-1)) return "";
+  return (
+    "报告期变化　" +
+    (a?.period ?? "—") +
+    " → " +
+    (b?.period ?? "—") +
+    "，现金流年报窗口 " +
+    (a?.years.join("/") ?? "—") +
+    " → " +
+    (b?.years.join("/") ?? "—") +
+    "。缺报记为资料不足。"
+  );
+}
+
+export function lines(s: Security) {
+  if (s.stage === "资料不足" || s.ma5 == null || s.ma20 == null) return null;
+  if (s.stage === "上行回调") return { high: s.ma5, low: s.ma20 };
+  return s.high20 != null && s.low20 != null
+    ? { high: s.high20, low: s.low20 }
+    : null;
 }

@@ -558,3 +558,80 @@ input[type="checkbox"] {
   padding-bottom: 9px;
   border-bottom: 1px solid #d8e3f7;
 }
+
+.eventRow {
+  display: flex;
+  gap: 8px 22px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  background: #f4f7ff;
+  font-size: 13px;
+  color: var(--text);
+  border-radius: 7px;
+  line-height: 1.8;
+}
+.overviewVerdict .decision .link {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 8px;
+  font-size: 13px;
+}
+.overviewVerdict .decision {
+  margin-top: 8px;
+}
+.overviewVerdict .decision:first-child b {
+  color: var(--ink);
+  font-size: 17px;
+}
+.alarmLine {
+  font-size: 14px;
+  line-height: 1.8;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.alarmLine:not(:disabled):hover {
+  color: var(--p);
+}
+.costInput {
+  border: 1px solid var(--line);
+  padding: 6px;
+  width: 76px;
+  border-radius: 7px;
+}
+.modal:has(.outcome) {
+  width: min(850px, 94vw);
+}
+.outcome td,
+.outcome th {
+  padding: 10px 12px;
+  height: 40px;
+}
+.modal:has(.outcome) td,
+.modal:has(.outcome) th {
+  padding: 9px;
+}
+@media (max-width: 760px) {
+  .eventRow {
+    display: grid;
+    gap: 4px;
+  }
+  .overviewVerdict .decision .link {
+    margin: 0;
+  }
+}
+
+.evidenceInput {
+  border: 1px solid #d5dff0;
+  border-radius: 7px;
+  height: 36px;
+  font-size: 14px;
+  min-width: 60px;
+  padding-inline: 10px;
+}
+.alarmLine {
+  max-height: 13em;
+  overflow: auto;
+}
+.saved .grow {
+  overflow-wrap: anywhere;
+}

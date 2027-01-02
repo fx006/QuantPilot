@@ -26,8 +26,11 @@ ec.use([
   CandlestickChart,
   TreemapChart,
 ]);
-const up = "#ef5156",
-  down = "#08a780";
+import { prefs, money } from "./preferences";
+const palette = () =>
+  prefs.display.color === "红涨绿跌"
+    ? ["#ef5156", "#08a780"]
+    : ["#08a780", "#ef5156"];
 export const colors = [
   "#346af5",
   "#f1a22c",
@@ -95,6 +98,7 @@ export function Spark({
   v: number | null;
   small?: boolean;
 }) {
+  const [up, down] = palette();
   const id = useId();
   if (values.length < 2) return <span className="muted">—</span>;
   const low = Math.min(...values),
@@ -134,6 +138,7 @@ export function Spark({
   );
 }
 export function Candles({ data, n = 60 }: { data: Bar[]; n?: number }) {
+  const [up, down] = palette();
   const a = data.slice(-n);
   if (!a.length)
     return (
@@ -264,6 +269,7 @@ export function Paths({
   );
 }
 function heatColor(v: number) {
+  if (prefs.display.color === "绿涨红跌") v = -v;
   if (v === 0) return { color: "#edf0f6", label: { color: "#546581" } };
   const n = Math.abs(v);
   const k =
@@ -297,8 +303,7 @@ export function Heat({ w, relative }: { w: Props["w"]; relative: boolean }) {
             "<br/>相对强度　" +
             signed(x.spread, 2, " pp") +
             "<br/>成交额　" +
-            fmt(x.money / 1e8, 1) +
-            " 亿",
+            money(x.money),
         },
         series: [
           {
